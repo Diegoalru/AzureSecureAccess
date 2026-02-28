@@ -6,11 +6,11 @@ namespace AzureSecureAccess.Encryption;
 
 public static class AzureEncryptionProvider
 {
-    private static bool _isRegistered = false;
+    private static int _isRegistered;
 
     public static void RegisterKeyVaultProvider(TokenCredential credential)
     {
-        if (_isRegistered) return;
+        if (Interlocked.CompareExchange(ref _isRegistered, 1, 0) != 0) return;
 
         var azureKeyVaultProvider = new SqlColumnEncryptionAzureKeyVaultProvider(credential);
         SqlConnection.RegisterColumnEncryptionKeyStoreProviders(
@@ -19,7 +19,5 @@ public static class AzureEncryptionProvider
                 { SqlColumnEncryptionAzureKeyVaultProvider.ProviderName, azureKeyVaultProvider }
             }
         );
-
-        _isRegistered = true;
     }
 }

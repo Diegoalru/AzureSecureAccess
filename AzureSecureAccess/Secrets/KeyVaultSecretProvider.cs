@@ -3,7 +3,7 @@ using Azure.Security.KeyVault.Secrets;
 
 namespace AzureSecureAccess.Providers;
 
-public class KeyVaultSecretProvider
+public class KeyVaultSecretProvider : ISecretProvider
 {
     private readonly SecretClient _secretClient;
 
@@ -24,10 +24,10 @@ public class KeyVaultSecretProvider
         }
         catch (Exception ex)
         {
-            throw new Exception($"Error al obtener el secreto '{secretName}': {ex.Message}");
+            throw new InvalidOperationException($"Error al obtener el secreto '{secretName}'.", ex);
         }
     }
-    
+
     public async Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
     {
         try
@@ -37,10 +37,11 @@ public class KeyVaultSecretProvider
         }
         catch (Exception ex)
         {
-            throw new Exception($"Error al obtener la versión '{secretVersion}' del secreto '{secretName}': {ex.Message}");
+            throw new InvalidOperationException(
+                $"Error al obtener la versión '{secretVersion}' del secreto '{secretName}'.", ex);
         }
     }
-    
+
     public async Task SetSecretValueAsync(string secretName, string secretValue)
     {
         try
@@ -49,7 +50,7 @@ public class KeyVaultSecretProvider
         }
         catch (Exception ex)
         {
-            throw new Exception($"Error al guardar el secreto '{secretName}': {ex.Message}");
+            throw new InvalidOperationException($"Error al guardar el secreto '{secretName}'.", ex);
         }
     }
 
@@ -61,10 +62,10 @@ public class KeyVaultSecretProvider
         }
         catch (Exception ex)
         {
-            throw new Exception($"Error al eliminar el secreto '{secretName}': {ex.Message}");
+            throw new InvalidOperationException($"Error al eliminar el secreto '{secretName}'.", ex);
         }
     }
-    
+
     public async Task PurgeSecretAsync(string secretName)
     {
         try
@@ -73,7 +74,7 @@ public class KeyVaultSecretProvider
         }
         catch (Exception ex)
         {
-            throw new Exception($"Error al purgar el secreto '{secretName}': {ex.Message}");
+            throw new InvalidOperationException($"Error al purgar el secreto '{secretName}'.", ex);
         }
     }
 
