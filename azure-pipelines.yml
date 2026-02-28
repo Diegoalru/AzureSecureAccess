@@ -1,0 +1,69 @@
+trigger:
+  - main
+
+pr:
+  - main
+
+variables:
+  - group: AzureSecureAccess-Integration
+  - name: buildConfiguration
+    value: Release
+  - name: RUN_INTEGRATION_TESTS
+    value: 'false'
+
+stages:
+  - stage: UnitTests
+    displayName: Unit Tests
+    jobs:
+      - job: test
+        displayName: Run unit tests
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          matrix:
+            net8:
+              DOTNET_TFM: net8.0
+              DOTNET_SDK: 8.0.x
+            net9:
+              DOTNET_TFM: net9.0
+              DOTNET_SDK: 9.0.x
+            net10:
+              DOTNET_TFM: net10.0
+              DOTNET_SDK: 10.0.x
+        steps:
+          - task: UseDotNet@2
+            displayName: Use .NET SDK
+            inputs:
+              packageType: sdk
+              version: $(DOTNET_SDK)
+          - task: NuGetAuthenticate@1
+            displayName: Authenticate to Azure Artifacts
+          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f $(DOTNET_TFM)
+            displayName: dotnet test $(DOTNET_TFM)
+
+  - stage: IntegrationTests
+    displayName: Integration Tests
+    condition: and(succeeded(), eq(variables['RUN_INTEGRATION_TESTS'], 'true'))
+    jobs:
+      - job: integration
+        displayName: Run integration tests
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UseDotNet@2
+            displayName: Use .NET SDK 8
+            inputs:
+              packageType: sdk
+              version: 8.0.x
+          - task: NuGetAuthenticate@1
+            displayName: Authenticate to Azure Artifacts
+          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f net8.0
+            displayName: dotnet test integration
+            env:
+              RUN_INTEGRATION_TESTS: 'true'
+              AZURE_TENANT_ID: $(AZURE_TENANT_ID)
+              AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
+              AZURE_CLIENT_SECRET: $(AZURE_CLIENT_SECRET)
+              AZURE_KEYVAULT_KEY_ID: $(AZURE_KEYVAULT_KEY_ID)
+              AZURE_KEYVAULT_NAME: $(AZURE_KEYVAULT_NAME)
+              AZURE_TESTS_KEEP_DB: $(AZURE_TESTS_KEEP_DB)

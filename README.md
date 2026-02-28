@@ -1,6 +1,7 @@
 ﻿# Azure Secure Access
 
-A modern .NET library for secure access to Azure Key Vault secrets, certificates, and encryption. Simplifies connecting to SQL Server databases using **Always Encrypted** with Azure Key Vault as the key store.
+A modern .NET library for secure access to Azure Key Vault secrets, certificates, and encryption. Simplifies connecting
+to SQL Server databases using **Always Encrypted** with Azure Key Vault as the key store.
 
 ---
 
@@ -134,34 +135,34 @@ await connection.OpenAsync();
 
 ### Authentication Providers
 
-| Provider | Use Case | Example |
-|----------|----------|---------|
-| `ClientSecretCredentialProvider` | Service principal with secret | Dev/test environments |
-| `CertificateCredentialProvider` | Service principal with certificate | High-security production |
-| `ManagedIdentityCredentialProvider` | Azure-hosted resources | App Service, AKS, VMs, Functions |
-| `DefaultCredentialProvider` | Automatic fallback chain | Local dev + production flexibility |
+| Provider                            | Use Case                           | Example                            |
+|-------------------------------------|------------------------------------|------------------------------------|
+| `ClientSecretCredentialProvider`    | Service principal with secret      | Dev/test environments              |
+| `CertificateCredentialProvider`     | Service principal with certificate | High-security production           |
+| `ManagedIdentityCredentialProvider` | Azure-hosted resources             | App Service, AKS, VMs, Functions   |
+| `DefaultCredentialProvider`         | Automatic fallback chain           | Local dev + production flexibility |
 
 ### Secrets
 
-| Class | Purpose |
-|-------|---------|
-| `ISecretProvider` | Abstraction for secret retrieval |
-| `KeyVaultSecretProvider` | Direct access to Azure Key Vault secrets |
-| `CachedSecretProvider` | Decorator that caches secrets in memory (implements `IDisposable`) |
+| Class                    | Purpose                                                            |
+|--------------------------|--------------------------------------------------------------------|
+| `ISecretProvider`        | Abstraction for secret retrieval                                   |
+| `KeyVaultSecretProvider` | Direct access to Azure Key Vault secrets                           |
+| `CachedSecretProvider`   | Decorator that caches secrets in memory (implements `IDisposable`) |
 
 ### Certificates
 
-| Class | Purpose |
-|-------|---------|
-| `ICertificateProvider` | Abstraction for certificate retrieval |
-| `LocalCertificateProvider` | Load from file system or OS certificate store |
+| Class                         | Purpose                                                  |
+|-------------------------------|----------------------------------------------------------|
+| `ICertificateProvider`        | Abstraction for certificate retrieval                    |
+| `LocalCertificateProvider`    | Load from file system or OS certificate store            |
 | `KeyVaultCertificateProvider` | Download certificates (with private keys) from Key Vault |
 
 ### SQL Server
 
-| Class | Purpose |
-|-------|---------|
-| `AlwaysEncryptedProvider` | Registers Azure Key Vault provider for Always Encrypted |
+| Class                     | Purpose                                                                     |
+|---------------------------|-----------------------------------------------------------------------------|
+| `AlwaysEncryptedProvider` | Registers Azure Key Vault provider for Always Encrypted                     |
 | `SecureConnectionBuilder` | Fluent API to build SQL connections with encryption + Key Vault integration |
 
 ---
@@ -179,6 +180,7 @@ AzureSecureAccess
 ```
 
 Each namespace answers a specific question:
+
 - **`Authentication`**: *How do I prove I'm authorized?*
 - **`Secrets`**: *Where are my configuration secrets?*
 - **`Certificates`**: *Where are my X509 certificates?*
@@ -193,3 +195,59 @@ Each namespace answers a specific question:
 3. **Use Always Encrypted** — Protects data at rest and in transit from DBAs
 4. **Store connection strings in Key Vault** — Never hardcode credentials
 5. **Apply the least privilege** — Grant only necessary Key Vault permissions
+
+---
+
+## 🧪 Testing
+
+### Unit Tests (default)
+
+```bash
+dotnet test -f net8.0
+```
+
+### Integration Tests (Key Vault + Always Encrypted)
+
+Integration tests only run when `RUN_INTEGRATION_TESTS=true` is set.
+
+Required environment variables:
+
+- `RUN_INTEGRATION_TESTS=true`
+- `AZURE_TENANT_ID`
+- `AZURE_CLIENT_ID`
+- `AZURE_CLIENT_SECRET`
+- `AZURE_KEYVAULT_KEY_ID`
+- `AZURE_KEYVAULT_NAME` (required for Key Vault secret/certificate tests)
+- `AZURE_TESTS_KEEP_DB=true` (optional, skips DB cleanup for debugging)
+
+Alternative if you prefer to pass Key Vault name + key:
+
+- `AZURE_KEYVAULT_NAME`
+- `AZURE_KEY_NAME`
+- `AZURE_KEY_VERSION`
+
+Provision a Key Vault + RSA key + app registration:
+
+- Bash: `./scripts/provision-keyvault.sh <resource-group> <location> <keyvault-name> <app-name>`
+- PowerShell: `./scripts/provision-keyvault.ps1 -ResourceGroup <rg> -Location <loc> -KeyVaultName <kv> -AppName <app>`
+
+Run integration tests:
+
+```bash
+RUN_INTEGRATION_TESTS=true dotnet test -f net8.0
+```
+
+### Azure Pipelines Variable Group
+
+The pipeline expects a variable group named `AzureSecureAccess-Integration`.
+Create it in Azure DevOps and add these variables:
+
+- `RUN_INTEGRATION_TESTS` = `true` (or `false` to disable)
+- `AZURE_TENANT_ID`
+- `AZURE_CLIENT_ID`
+- `AZURE_CLIENT_SECRET`
+- `AZURE_KEYVAULT_KEY_ID`
+- `AZURE_KEYVAULT_NAME`
+- `AZURE_TESTS_KEEP_DB` (optional)
+
+If you want a different group name, update `azure-pipelines.yml`.

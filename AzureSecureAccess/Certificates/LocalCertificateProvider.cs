@@ -65,6 +65,14 @@ public class LocalCertificateProvider : ICertificateProvider
         try
         {
 #if NET9_0_OR_GREATER
+            // In .NET 9+, we must distinguish between standard certificates and PFX (PKCS#12)
+            var extension = Path.GetExtension(certificatePath).ToLowerInvariant();
+            if (extension is ".pfx" or ".p12")
+            {
+                // PKCS12 files usually have a password (empty string is common for tests)
+                return X509CertificateLoader.LoadPkcs12FromFile(certificatePath, null);
+            }
+
             return X509CertificateLoader.LoadCertificateFromFile(certificatePath);
 #else
             var certificateBytes = File.ReadAllBytes(certificatePath);
