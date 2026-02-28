@@ -1,32 +1,195 @@
 ﻿# Azure Secure Access
 
-Azure Secure Access is a C# project that provides secure access to Azure Key Vault secrets and encryption using Azure Key Vault. It includes providers for retrieving secrets, managing credentials, and handling encryption.
+A modern .NET library for secure access to Azure Key Vault secrets, certificates, and encryption. Simplifies connecting to SQL Server databases using **Always Encrypted** with Azure Key Vault as the key store.
 
-## Features
+---
 
-- Retrieve secrets from Azure Key Vault
-- Manage Azure Key Vault credentials using client secrets or certificates
-- Register Azure Key Vault provider for SQL Server Always Encrypted
-- Load X509 certificates from file or certificate store
+## ✨ Features
 
-## Getting Started
+- **Secrets Management**: Retrieve and cache secrets from Azure Key Vault
+- **Flexible Authentication**: Client Secret, Certificate, Managed Identity, or DefaultAzureCredential
+- **SQL Server Always Encrypted**: First-class support with fluent builder API
+- **Certificate Providers**: Load X509 certificates from file, OS store, or Key Vault
+- **Performance**: Built-in caching to reduce API calls and latency
+- **Clean Architecture**: Domain-driven namespaces for intuitive discovery
 
-### Prerequisites
+---
 
-- .NET 9.0 or later
-- Azure Key Vault
-- Azure Active Directory application with appropriate permissions
+## 📦 Installation
 
-### Usage
-
-#### Retrieving Secrets
-
-Use the `KeyVaultSecretProvider` to retrieve secrets from Azure Key Vault:
-
-```csharp
-var credentialProvider = new ClientSecretCredentialProvider(tenantId, clientId, clientSecret);
-var secretProvider = new KeyVaultSecretProvider(keyVaultName, credentialProvider.GetCredential());
-
-string secretValue = await secretProvider.GetSecretValueAsync("MySecret");
+```bash
+dotnet add package AzureSecureAccess
 ```
 
+---
+
+## 🚀 Quick Start
+
+### 1. Authentication
+
+Choose the authentication method that fits your scenario:
+
+```csharp
+using AzureSecureAccess.Authentication;
+
+// Client Secret (for service principals)
+var credential = new ClientSecretCredentialProvider(tenantId, clientId, clientSecret);
+
+// Certificate-based authentication
+var credential = new CertificateCredentialProvider(tenantId, clientId, certificate);
+
+// Managed Identity (Azure-hosted: App Service, AKS, VMs)
+var credential = new ManagedIdentityCredentialProvider(); // System-assigned
+var credential = new ManagedIdentityCredentialProvider(
+    ManagedIdentityId.FromUserAssignedClientId("client-id")); // User-assigned
+
+// DefaultAzureCredential (tries multiple methods automatically)
+var credential = new DefaultCredentialProvider();
+```
+
+### 2. Retrieving Secrets
+
+```csharp
+using AzureSecureAccess.Secrets;
+
+var secretProvider = new KeyVaultSecretProvider("my-keyvault", credential.GetCredential());
+
+// Get the latest version of a secret
+string apiKey = await secretProvider.GetSecretValueAsync("ApiKey");
+
+// Get a specific version
+string oldKey = await secretProvider.GetSecretVersionValueAsync("ApiKey", "abc123version");
+```
+
+#### With Caching (reduces API calls)
+
+```csharp
+var baseProvider = new KeyVaultSecretProvider("my-keyvault", credential.GetCredential());
+using var cachedProvider = new CachedSecretProvider(baseProvider, TimeSpan.FromMinutes(30));
+
+// First call hits Key Vault, subsequent calls use cache for 30 minutes
+string secret = await cachedProvider.GetSecretValueAsync("ApiKey");
+```
+
+### 3. Working with Certificates
+
+```csharp
+using AzureSecureAccess.Certificates;
+
+// From local file
+var localProvider = LocalCertificateProvider.FromFile("/path/to/cert.pfx");
+var cert = localProvider.GetCertificate();
+
+// From OS certificate store (by thumbprint)
+var storeProvider = LocalCertificateProvider.FromStore("ABC123THUMBPRINT");
+var cert = storeProvider.GetCertificate();
+
+// From Azure Key Vault
+var kvCertProvider = new KeyVaultCertificateProvider("my-keyvault", credential.GetCredential());
+var certWithPrivateKey = await kvCertProvider.GetCertificateAsync("MyCertificate");
+```
+
+### 4. SQL Server with Always Encrypted
+
+#### Basic Usage
+
+```csharp
+using AzureSecureAccess.SqlServer;
+
+var credential = new DefaultCredentialProvider();
+
+AlwaysEncryptedProvider.RegisterKeyVaultProvider(credential.GetCredential());
+
+using var connection = new SqlConnection(
+    "Server=myserver.database.windows.net;Database=MyDB;Column Encryption Setting=Enabled;");
+await connection.OpenAsync();
+
+// Encrypted columns are automatically decrypted!
+```
+
+#### Advanced: Fluent Builder with Key Vault Secrets
+
+```csharp
+using AzureSecureAccess.SqlServer;
+
+// Connection string stored directly
+var connection = new SecureConnectionBuilder()
+    .WithCredential(new ManagedIdentityCredentialProvider())
+    .WithConnectionString("Server=...;Column Encryption Setting=Enabled;")
+    .Build();
+
+// Connection string stored in Key Vault (with caching)
+var connection = await new SecureConnectionBuilder()
+    .WithCredential(new DefaultCredentialProvider())
+    .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
+    .WithCaching(TimeSpan.FromMinutes(45)) // Cache the connection string
+    .BuildAsync();
+
+await connection.OpenAsync();
+```
+
+---
+
+## 📚 API Reference
+
+### Authentication Providers
+
+| Provider | Use Case | Example |
+|----------|----------|---------|
+| `ClientSecretCredentialProvider` | Service principal with secret | Dev/test environments |
+| `CertificateCredentialProvider` | Service principal with certificate | High-security production |
+| `ManagedIdentityCredentialProvider` | Azure-hosted resources | App Service, AKS, VMs, Functions |
+| `DefaultCredentialProvider` | Automatic fallback chain | Local dev + production flexibility |
+
+### Secrets
+
+| Class | Purpose |
+|-------|---------|
+| `ISecretProvider` | Abstraction for secret retrieval |
+| `KeyVaultSecretProvider` | Direct access to Azure Key Vault secrets |
+| `CachedSecretProvider` | Decorator that caches secrets in memory (implements `IDisposable`) |
+
+### Certificates
+
+| Class | Purpose |
+|-------|---------|
+| `ICertificateProvider` | Abstraction for certificate retrieval |
+| `LocalCertificateProvider` | Load from file system or OS certificate store |
+| `KeyVaultCertificateProvider` | Download certificates (with private keys) from Key Vault |
+
+### SQL Server
+
+| Class | Purpose |
+|-------|---------|
+| `AlwaysEncryptedProvider` | Registers Azure Key Vault provider for Always Encrypted |
+| `SecureConnectionBuilder` | Fluent API to build SQL connections with encryption + Key Vault integration |
+
+---
+
+## 🏗️ Architecture
+
+The library is organized by **domain**, not technical layers:
+
+```
+AzureSecureAccess
+├── Authentication/       ← How to authenticate with Azure
+├── Secrets/             ← How to manage secrets
+├── Certificates/        ← How to retrieve certificates
+└── SqlServer/           ← How to connect to SQL Server with encryption
+```
+
+Each namespace answers a specific question:
+- **`Authentication`**: *How do I prove I'm authorized?*
+- **`Secrets`**: *Where are my configuration secrets?*
+- **`Certificates`**: *Where are my X509 certificates?*
+- **`SqlServer`**: *How do I connect securely to SQL Server?*
+
+---
+
+## 🔒 Security Best Practices
+
+1. **Use Managed Identity in production** — Eliminates credential management
+2. **Enable caching** — Reduces API calls but be mindful of secret rotation
+3. **Use Always Encrypted** — Protects data at rest and in transit from DBAs
+4. **Store connection strings in Key Vault** — Never hardcode credentials
+5. **Apply the least privilege** — Grant only necessary Key Vault permissions
