@@ -1,10 +1,9 @@
 using Azure.Core;
 using AzureSecureAccess.Authentication;
-using AzureSecureAccess.Encryption;
-using AzureSecureAccess.Providers;
+using AzureSecureAccess.Secrets;
 using Microsoft.Data.SqlClient;
 
-namespace AzureSecureAccess;
+namespace AzureSecureAccess.SqlServer;
 
 /// <summary>
 ///     Fluent builder to create a SQL connection with Always Encrypted via Azure Key Vault.
@@ -68,7 +67,7 @@ public class SecureConnectionBuilder
                 "Debe proporcionar una connection string directa (WithConnectionString) " +
                 "o una referencia a Key Vault (WithConnectionStringFromKeyVault).");
 
-        AzureEncryptionProvider.RegisterKeyVaultProvider(_credential);
+        AlwaysEncryptedProvider.RegisterKeyVaultProvider(_credential);
 
         if (_connectionString is not null)
             return new SqlConnection(_connectionString);
@@ -89,7 +88,7 @@ public class SecureConnectionBuilder
                 "Debe proporcionar una connection string directa (WithConnectionString) " +
                 "o una referencia a Key Vault (WithConnectionStringFromKeyVault).");
 
-        AzureEncryptionProvider.RegisterKeyVaultProvider(_credential);
+        AlwaysEncryptedProvider.RegisterKeyVaultProvider(_credential);
 
         if (_connectionString is not null)
             return new SqlConnection(_connectionString);

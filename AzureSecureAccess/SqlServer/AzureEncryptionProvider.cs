@@ -2,9 +2,9 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 
-namespace AzureSecureAccess.Encryption;
+namespace AzureSecureAccess.SqlServer;
 
-public static class AzureEncryptionProvider
+public static class AlwaysEncryptedProvider
 {
     private static int _isRegistered;
 
