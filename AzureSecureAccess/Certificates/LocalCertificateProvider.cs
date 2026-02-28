@@ -3,24 +3,12 @@
 namespace AzureSecureAccess.Certificates;
 
 /// <summary>
-/// Retrieves X509 certificates from the local file system or the OS certificate store.
+///     Retrieves X509 certificates from the local file system or the OS certificate store.
 /// </summary>
 public class LocalCertificateProvider : ICertificateProvider
 {
     private readonly string? _certificatePath;
     private readonly string? _thumbprint;
-
-    /// <summary>
-    /// Creates a provider that loads a certificate from a file path.
-    /// </summary>
-    public static LocalCertificateProvider FromFile(string certificatePath)
-        => new(certificatePath: certificatePath, thumbprint: null);
-
-    /// <summary>
-    /// Creates a provider that loads a certificate from the OS certificate store by thumbprint.
-    /// </summary>
-    public static LocalCertificateProvider FromStore(string thumbprint)
-        => new(certificatePath: null, thumbprint: thumbprint);
 
     private LocalCertificateProvider(string? certificatePath, string? thumbprint)
     {
@@ -36,7 +24,23 @@ public class LocalCertificateProvider : ICertificateProvider
     }
 
     /// <summary>
-    /// Synchronous certificate retrieval for scenarios that don't require async.
+    ///     Creates a provider that loads a certificate from a file path.
+    /// </summary>
+    public static LocalCertificateProvider FromFile(string certificatePath)
+    {
+        return new LocalCertificateProvider(certificatePath, null);
+    }
+
+    /// <summary>
+    ///     Creates a provider that loads a certificate from the OS certificate store by thumbprint.
+    /// </summary>
+    public static LocalCertificateProvider FromStore(string thumbprint)
+    {
+        return new LocalCertificateProvider(null, thumbprint);
+    }
+
+    /// <summary>
+    ///     Synchronous certificate retrieval for scenarios that don't require async.
     /// </summary>
     public X509Certificate2 GetCertificate()
     {
@@ -98,7 +102,7 @@ public class LocalCertificateProvider : ICertificateProvider
         catch (Exception ex)
         {
             throw new InvalidOperationException(
-                $"Error al recuperar el certificado del almacén.", ex);
+                "Error al recuperar el certificado del almacén.", ex);
         }
     }
 }

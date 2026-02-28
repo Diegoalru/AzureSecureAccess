@@ -1,6 +1,11 @@
-namespace AzureSecureAccess.Providers;
+using System.Security.Cryptography.X509Certificates;
 
-public class ICertificateProvider
+namespace AzureSecureAccess.Certificates;
+
+/// <summary>
+///     Abstraction for retrieving X509 certificates from any source.
+/// </summary>
+public interface ICertificateProvider
 {
-    
+    Task<X509Certificate2> GetCertificateAsync(string identifier);
 }

@@ -1,7 +1,7 @@
 ﻿using Azure.Core;
 using Azure.Security.KeyVault.Secrets;
 
-namespace AzureSecureAccess.Providers;
+namespace AzureSecureAccess.Secrets;
 
 public class KeyVaultSecretProvider : ISecretProvider
 {

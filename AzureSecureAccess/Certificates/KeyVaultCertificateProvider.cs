@@ -4,13 +4,13 @@ using Azure.Core;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Secrets;
 
-namespace AzureSecureAccess.Providers;
+namespace AzureSecureAccess.Certificates;
 
 /// <summary>
 ///     Retrieves X509 certificates stored in Azure Key Vault.
 ///     Downloads the full certificate (with a private key) via the Key Vault Secrets API.
 /// </summary>
-public class KeyVaultCertificateProvider
+public class KeyVaultCertificateProvider : ICertificateProvider
 {
     private readonly CertificateClient _certificateClient;
     private readonly SecretClient _secretClient;
@@ -23,9 +23,17 @@ public class KeyVaultCertificateProvider
     }
 
     /// <summary>
+    ///     Gets a certificate by name. Downloads the full certificate with a private key.
+    /// </summary>
+    public async Task<X509Certificate2> GetCertificateAsync(string identifier)
+    {
+        return await DownloadCertificateWithPrivateKeyAsync(identifier);
+    }
+
+    /// <summary>
     ///     Gets certificate metadata (public key only) from Key Vault.
     /// </summary>
-    public async Task<KeyVaultCertificateWithPolicy> GetCertificateAsync(string certificateName)
+    public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName)
     {
         try
         {
@@ -40,8 +48,7 @@ public class KeyVaultCertificateProvider
     }
 
     /// <summary>
-    ///     Downloads the full certificate (with private key) from Key Vault.
-    ///     This works by fetching the certificate's backing secret, which contains the PFX/PEM data.
+    ///     Downloads the full certificate (with a private key) from Key Vault.
     /// </summary>
     public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName)
     {

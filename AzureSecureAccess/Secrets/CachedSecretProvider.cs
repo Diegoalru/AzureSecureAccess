@@ -1,15 +1,21 @@
 using Microsoft.Extensions.Caching.Memory;
 
-namespace AzureSecureAccess.Providers;
+namespace AzureSecureAccess.Secrets;
 
 /// <summary>
-/// Decorator that caches secret values in memory to reduce Key Vault API calls.
+///     Decorator that caches secret values in memory to reduce Key Vault API calls.
 /// </summary>
 public class CachedSecretProvider(ISecretProvider inner, TimeSpan? cacheDuration = null)
     : ISecretProvider, IDisposable
 {
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
     private readonly TimeSpan _cacheDuration = cacheDuration ?? TimeSpan.FromMinutes(45);
+
+    public void Dispose()
+    {
+        _cache.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     public async Task<string> GetSecretValueAsync(string secretName)
     {
@@ -32,11 +38,5 @@ public class CachedSecretProvider(ISecretProvider inner, TimeSpan? cacheDuration
                 return await inner.GetSecretVersionValueAsync(secretName, secretVersion);
             }) ?? throw new InvalidOperationException(
             $"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
-    }
-
-    public void Dispose()
-    {
-        _cache.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

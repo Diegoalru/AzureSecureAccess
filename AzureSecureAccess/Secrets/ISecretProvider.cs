@@ -1,7 +1,7 @@
-namespace AzureSecureAccess.Providers;
+namespace AzureSecureAccess.Secrets;
 
 /// <summary>
-/// Abstraction for retrieving secrets from a vault.
+///     Abstraction for retrieving secrets from a vault.
 /// </summary>
 public interface ISecretProvider
 {
