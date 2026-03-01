@@ -79,9 +79,12 @@ stages:
           - script: dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c $(buildConfiguration) --no-build --output $(Build.ArtifactStagingDirectory)
             displayName: dotnet pack
           - task: DotNetCoreCLI@2
-            displayName: dotnet push
+            displayName: dotnet push (Azure Artifacts)
             inputs:
               command: push
               packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
               publishVstsFeed: 'drubis628'
               allowPackageConflicts: true
+
+          - script: dotnet nuget push $(Build.ArtifactStagingDirectory)/*.nupkg --source https://api.nuget.org/v3/index.json --api-key $(NUGET_ORG_API_KEY) --skip-duplicate
+            displayName: dotnet push (NuGet.org)
