@@ -56,7 +56,10 @@ public class KeyVaultCertificateProvider : ICertificateProvider
         {
             // Step 1: Get certificate metadata to find the secret identifier
             var cert = await _certificateClient.GetCertificateAsync(certificateName);
-            var secretName = cert.Value.SecretId.Segments[^1].TrimEnd('/');
+            
+            // The SecretId is a URI: https://vault.azure.net/secrets/secret-name/version
+            // We need the secret name (segment at index 2)
+            var secretName = cert.Value.SecretId.Segments[2].TrimEnd('/');
 
             // Step 2: Download the secret (which contains the full PFX/PEM)
             var secret = await _secretClient.GetSecretAsync(secretName);

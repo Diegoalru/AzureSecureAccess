@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using Azure;
 using Azure.Identity;
 using Azure.Security.KeyVault.Certificates;
@@ -44,6 +45,9 @@ public class KeyVaultCertificateProviderTests
 
             var operation = await certificateClient.StartCreateCertificateAsync(certificateName, policy);
             await operation.WaitForCompletionAsync();
+
+            // Give Azure a short moment to sync the secret creation
+            await Task.Delay(TimeSpan.FromSeconds(2));
 
             var certificate = await provider.GetCertificateAsync(certificateName);
 
