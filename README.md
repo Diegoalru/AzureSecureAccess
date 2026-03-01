@@ -14,6 +14,7 @@ to SQL Server databases using **Always Encrypted** with Azure Key Vault as the k
 - **Performance**: Built-in caching to reduce API calls and latency
 - **Clean Architecture**: Domain-driven namespaces for intuitive discovery
 - **Resilience**: Built-in retry policies for Azure services using Polly
+- **Observability**: Structured logging with `ILogger<T>` across all providers (no secret values exposed)
 
 ---
 
@@ -118,14 +119,14 @@ using AzureSecureAccess.SqlServer;
 var connection = new SecureConnectionBuilder()
     .WithCredential(new ManagedIdentityCredentialProvider())
     .WithConnectionString("Server=...;Column Encryption Setting=Enabled;")
-    .Build();
+    .Build(); // OK for local connection strings
 
 // Connection string stored in Key Vault (with caching)
 var connection = await new SecureConnectionBuilder()
     .WithCredential(new DefaultCredentialProvider())
     .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
     .WithCaching(TimeSpan.FromMinutes(45)) // Cache the connection string
-    .BuildAsync();
+    .BuildAsync(); // Required for Key Vault to avoid deadlocks
 
 await connection.OpenAsync();
 ```
@@ -139,6 +140,25 @@ The library includes built-in resilience using **Polly** to handle transient err
     - `KeyVaultSecretNotFoundException`: When a secret does not exist (404).
     - `KeyVaultAccessDeniedException`: When permissions are missing (403).
     - `KeyVaultOperationException`: For other Azure-related failures.
+
+### 6. Observability and Diagnostics
+
+All providers in the library support `ILogger<T>` for structured logging. You can pass your own logger or a `ILoggerFactory` to the fluent builders.
+
+#### Key Features:
+- **Traceability**: Logs include Azure resource names (Key Vault URI, certificate names) but **never** the actual values of secrets or certificates.
+- **Cache Insights**: `CachedSecretProvider` logs HIT/MISS events to help optimize cache durations.
+- **Authentication Visibility**: Providers log which authentication method is being used (including Client ID and Tenant ID where applicable).
+
+#### Example with SecureConnectionBuilder:
+
+```csharp
+var connection = await new SecureConnectionBuilder()
+    .WithCredential(credential)
+    .WithConnectionStringFromKeyVault("my-vault", "MySecret")
+    .WithLoggerFactory(myLoggerFactory) // All internal operations will be logged
+    .BuildAsync();
+```
 
 ---
 

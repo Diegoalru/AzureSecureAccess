@@ -6,13 +6,8 @@ namespace AzureSecureAccess.Exceptions;
 /// <summary>
 ///     Base exception for Key Vault operations.
 /// </summary>
-public class KeyVaultException : Exception
+public class KeyVaultException(string message, Exception? innerException = null) : Exception(message, innerException)
 {
-    public KeyVaultException(string message, Exception? innerException = null)
-        : base(message, innerException)
-    {
-    }
-
     /// <summary>
     ///     Returns true if the exception represents a fatal error (non-transient).
     /// </summary>
@@ -22,35 +17,20 @@ public class KeyVaultException : Exception
 /// <summary>
 ///     Thrown when a secret is not found in Key Vault (404).
 /// </summary>
-public class KeyVaultSecretNotFoundException : KeyVaultException
+public class KeyVaultSecretNotFoundException(string secretName, RequestFailedException innerException)
+    : KeyVaultException($"El secreto '{secretName}' no se encontró en el Key Vault.", innerException)
 {
-    public string SecretName { get; }
-
-    public KeyVaultSecretNotFoundException(string secretName, RequestFailedException innerException)
-        : base($"El secreto '{secretName}' no se encontró en el Key Vault.", innerException)
-    {
-        SecretName = secretName;
-    }
+    public string SecretName { get; } = secretName;
 }
 
 /// <summary>
 ///     Thrown when access to a Key Vault resource is denied (403).
 /// </summary>
-public class KeyVaultAccessDeniedException : KeyVaultException
-{
-    public KeyVaultAccessDeniedException(string message, RequestFailedException innerException)
-        : base(message, innerException)
-    {
-    }
-}
+public class KeyVaultAccessDeniedException(string message, RequestFailedException innerException)
+    : KeyVaultException(message, innerException);
 
 /// <summary>
 ///     Thrown when a Key Vault operation fails for other reasons (e.g. 401).
 /// </summary>
-public class KeyVaultOperationException : KeyVaultException
-{
-    public KeyVaultOperationException(string message, RequestFailedException innerException)
-        : base(message, innerException)
-    {
-    }
-}
+public class KeyVaultOperationException(string message, RequestFailedException innerException)
+    : KeyVaultException(message, innerException);

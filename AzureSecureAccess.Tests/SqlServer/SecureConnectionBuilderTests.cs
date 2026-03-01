@@ -1,6 +1,8 @@
 using Azure.Core;
 using AzureSecureAccess.Authentication;
+using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
+using Moq;
 using Microsoft.Data.SqlClient;
 
 namespace AzureSecureAccess.Tests.SqlServer;
@@ -52,7 +54,18 @@ public class SecureConnectionBuilderTests
     }
 
     [Fact]
-    public async Task BuildAsync_ThrowsWhenConnectionStringMissing()
+    public void Build_ThrowsWhenKeyVaultResolutionRequired()
+    {
+        var builder = new SecureConnectionBuilder()
+            .WithCredential(new StubCredentialProvider())
+            .WithConnectionStringFromKeyVault("myvault", "mysecret");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("BuildAsync()", ex.Message);
+    }
+
+    [Fact]
+    public async Task BuildAsync_ThrowsWhenConnectionStringAndKeyVaultMissing()
     {
         var builder = new SecureConnectionBuilder()
             .WithCredential(new StubCredentialProvider());
