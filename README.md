@@ -92,6 +92,9 @@ var kvCertProvider = new KeyVaultCertificateProvider("my-keyvault", credential.G
 var certWithPrivateKey = await kvCertProvider.GetCertificateAsync("MyCertificate");
 ```
 
+Notes:
+- PEM secrets (`application/x-pem-file`) are supported on .NET 8+ and load using the native PEM APIs.
+
 ### 4. SQL Server with Always Encrypted
 
 #### Basic Usage
@@ -138,6 +141,7 @@ The library includes built-in resilience using **Polly** to handle transient err
 - **Automatic Retries**: Operations are retried automatically on 408 (Timeout), 429 (Too Many Requests), and 5xx (Server Errors).
 - **Specific Exceptions**:
     - `KeyVaultSecretNotFoundException`: When a secret does not exist (404).
+    - `KeyVaultCertificateNotFoundException`: When a certificate does not exist (404).
     - `KeyVaultAccessDeniedException`: When permissions are missing (403).
     - `KeyVaultOperationException`: For other Azure-related failures.
 

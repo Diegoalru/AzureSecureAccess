@@ -51,7 +51,9 @@ public static class ResiliencePipelineProvider
     {
         return ex.Status switch
         {
-            404 => new KeyVaultSecretNotFoundException(resourceName, ex),
+            404 => resourceType.Equals("certificado", StringComparison.OrdinalIgnoreCase)
+                ? new KeyVaultCertificateNotFoundException(resourceName, ex)
+                : new KeyVaultSecretNotFoundException(resourceName, ex),
             403 => new KeyVaultAccessDeniedException($"Acceso denegado al intentar acceder al {resourceType} '{resourceName}'.", ex),
             _ => new KeyVaultOperationException($"Error al realizar operación sobre el {resourceType} '{resourceName}'.", ex)
         };

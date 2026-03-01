@@ -145,8 +145,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                     return X509CertificateLoader.LoadCertificate(
                         Encoding.UTF8.GetBytes(secretValue.Value));
 #else
-                    return new X509Certificate2(
-                        Encoding.UTF8.GetBytes(secretValue.Value));
+                    return X509Certificate2.CreateFromPem(secretValue.Value);
 #endif
                 }
 

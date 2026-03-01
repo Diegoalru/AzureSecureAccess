@@ -24,6 +24,15 @@ public class KeyVaultSecretNotFoundException(string secretName, RequestFailedExc
 }
 
 /// <summary>
+///     Thrown when a certificate is not found in Key Vault (404).
+/// </summary>
+public class KeyVaultCertificateNotFoundException(string certificateName, RequestFailedException innerException)
+    : KeyVaultException($"El certificado '{certificateName}' no se encontró en el Key Vault.", innerException)
+{
+    public string CertificateName { get; } = certificateName;
+}
+
+/// <summary>
 ///     Thrown when access to a Key Vault resource is denied (403).
 /// </summary>
 public class KeyVaultAccessDeniedException(string message, RequestFailedException innerException)
