@@ -7,6 +7,7 @@ using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 
 namespace AzureSecureAccess.Tests.Integration;
 
+[Trait("Category", "SqlServerIntegration")]
 [Collection("SqlServerIntegration")]
 public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixture)
     : IClassFixture<SqlServerTestcontainerFixture>

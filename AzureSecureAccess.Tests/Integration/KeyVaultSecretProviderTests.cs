@@ -5,6 +5,7 @@ using AzureSecureAccess.Secrets;
 
 namespace AzureSecureAccess.Tests.Integration;
 
+[Trait("Category", "SqlServerIntegration")]
 [Collection("SqlServerIntegration")]
 public class KeyVaultSecretProviderTests
 {
