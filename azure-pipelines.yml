@@ -85,6 +85,7 @@ stages:
               packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
               publishVstsFeed: 'drubis628'
               allowPackageConflicts: true
+              arguments: '--skip-duplicate'
 
           - script: dotnet nuget push $(Build.ArtifactStagingDirectory)/*.nupkg --source https://api.nuget.org/v3/index.json --api-key $(NUGET_ORG_API_KEY) --skip-duplicate
             displayName: dotnet push (NuGet.org)
