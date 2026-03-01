@@ -10,8 +10,7 @@ public sealed class SqlServerTestcontainerFixture : IAsyncLifetime
 {
     private const string SaPassword = "Your_strong_Password!1";
 
-    public MsSqlContainer Container { get; } = new MsSqlBuilder()
-        .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
+    public MsSqlContainer Container { get; } = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
         .WithPassword(SaPassword)
         .Build();
 
