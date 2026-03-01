@@ -83,5 +83,5 @@ stages:
             inputs:
               command: push
               packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
-              publishVstsFeed: 'drubis628/drubis628'
+              publishVstsFeed: 'AzureSecureAccess/drubis628'
               allowPackageConflicts: true
