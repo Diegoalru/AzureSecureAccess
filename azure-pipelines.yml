@@ -78,7 +78,7 @@ stages:
             displayName: dotnet build
           - script: dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c $(buildConfiguration) --no-build --output $(Build.ArtifactStagingDirectory)
             displayName: dotnet pack
-          - task: NuGetCommand@2
+          - task: DotNetCoreCLI@2
             displayName: dotnet push
             inputs:
               command: push
