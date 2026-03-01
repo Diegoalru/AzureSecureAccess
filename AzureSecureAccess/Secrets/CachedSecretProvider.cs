@@ -5,8 +5,8 @@ namespace AzureSecureAccess.Secrets;
 /// <summary>
 ///     Decorator that caches secret values in memory to reduce Key Vault API calls.
 /// </summary>
-public class CachedSecretProvider(ISecretProvider inner, TimeSpan? cacheDuration = null)
-    : ISecretProvider, IDisposable
+public class CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null)
+    : ISecretReader, IDisposable
 {
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
     private readonly TimeSpan _cacheDuration = cacheDuration ?? TimeSpan.FromMinutes(45);

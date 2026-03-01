@@ -146,7 +146,8 @@ await connection.OpenAsync();
 
 | Class                    | Purpose                                                            |
 |--------------------------|--------------------------------------------------------------------|
-| `ISecretProvider`        | Abstraction for secret retrieval                                   |
+| `ISecretReader`          | Abstraction for secret retrieval (Read-only)                      |
+| `ISecretManager`         | Abstraction for secret management (Read/Write/Delete)             |
 | `KeyVaultSecretProvider` | Direct access to Azure Key Vault secrets                           |
 | `CachedSecretProvider`   | Decorator that caches secrets in memory (implements `IDisposable`) |
 

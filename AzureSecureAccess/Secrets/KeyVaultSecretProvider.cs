@@ -1,16 +1,21 @@
-﻿using Azure.Core;
+﻿using System;
+using Azure.Core;
 using Azure.Security.KeyVault.Secrets;
 
 namespace AzureSecureAccess.Secrets;
 
-public class KeyVaultSecretProvider : ISecretProvider
+public class KeyVaultSecretProvider : ISecretManager
 {
     private readonly SecretClient _secretClient;
 
-    public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential)
+    public KeyVaultSecretProvider(SecretClient secretClient)
     {
-        var keyVaultUri = new Uri($"https://{keyVaultName}.vault.azure.net/");
-        _secretClient = new SecretClient(keyVaultUri, credential);
+        _secretClient = secretClient ?? throw new ArgumentNullException(nameof(secretClient));
+    }
+
+    public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential)
+        : this(new SecretClient(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential))
+    {
     }
 
     #region Secret Operations
@@ -19,7 +24,7 @@ public class KeyVaultSecretProvider : ISecretProvider
     {
         try
         {
-            var secret = await _secretClient.GetSecretAsync(secretName);
+            var secret = await _secretClient.GetSecretAsync(secretName, null, default);
             return secret.Value.Value;
         }
         catch (Exception ex)
@@ -32,7 +37,7 @@ public class KeyVaultSecretProvider : ISecretProvider
     {
         try
         {
-            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion);
+            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, default);
             return secret.Value.Value;
         }
         catch (Exception ex)

@@ -57,7 +57,7 @@ public class CachedSecretProviderTests
         Assert.Contains("retornó null", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class CountingSecretProvider(string value) : ISecretProvider
+    private sealed class CountingSecretProvider(string value) : ISecretReader
     {
         public int ValueCalls { get; private set; }
         public int VersionCalls { get; private set; }
@@ -75,7 +75,7 @@ public class CachedSecretProviderTests
         }
     }
 
-    private sealed class NullSecretProvider : ISecretProvider
+    private sealed class NullSecretProvider : ISecretReader
     {
         public Task<string> GetSecretValueAsync(string secretName)
         {

@@ -111,7 +111,7 @@ public class SecureConnectionBuilder
 
         var baseProvider = new KeyVaultSecretProvider(_keyVaultName, _credential!);
 
-        ISecretProvider provider = _enableCaching
+        ISecretReader provider = _enableCaching
             ? new CachedSecretProvider(baseProvider, _cacheDuration)
             : baseProvider;
 
