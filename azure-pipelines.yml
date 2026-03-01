@@ -1,8 +1,8 @@
 trigger:
-  - main
+  - master
 
 pr:
-  - main
+  - master
 
 variables:
   - group: AzureSecureAccess-Integration
@@ -19,27 +19,16 @@ stages:
         displayName: Run unit tests
         pool:
           vmImage: ubuntu-latest
-        strategy:
-          matrix:
-            net8:
-              DOTNET_TFM: net8.0
-              DOTNET_SDK: 8.0.x
-            net9:
-              DOTNET_TFM: net9.0
-              DOTNET_SDK: 9.0.x
-            net10:
-              DOTNET_TFM: net10.0
-              DOTNET_SDK: 10.0.x
         steps:
           - task: UseDotNet@2
-            displayName: Use .NET SDK
+            displayName: Use .NET SDK 10
             inputs:
               packageType: sdk
-              version: $(DOTNET_SDK)
+              version: 10.0.x
           - task: NuGetAuthenticate@1
             displayName: Authenticate to Azure Artifacts
-          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f $(DOTNET_TFM)
-            displayName: dotnet test $(DOTNET_TFM)
+          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f net10.0
+            displayName: dotnet test net10.0
 
   - stage: IntegrationTests
     displayName: Integration Tests
@@ -51,13 +40,13 @@ stages:
           vmImage: ubuntu-latest
         steps:
           - task: UseDotNet@2
-            displayName: Use .NET SDK 8
+            displayName: Use .NET SDK 10
             inputs:
               packageType: sdk
-              version: 8.0.x
+              version: 10.0.x
           - task: NuGetAuthenticate@1
             displayName: Authenticate to Azure Artifacts
-          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f net8.0
+          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f net10.0
             displayName: dotnet test integration
             env:
               RUN_INTEGRATION_TESTS: 'true'
@@ -67,3 +56,32 @@ stages:
               AZURE_KEYVAULT_KEY_ID: $(AZURE_KEYVAULT_KEY_ID)
               AZURE_KEYVAULT_NAME: $(AZURE_KEYVAULT_NAME)
               AZURE_TESTS_KEEP_DB: $(AZURE_TESTS_KEEP_DB)
+
+  - stage: Deploy
+    displayName: Pack & Push
+    dependsOn: UnitTests
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'))
+    jobs:
+      - job: deploy
+        displayName: Create and push NuGet package
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UseDotNet@2
+            displayName: Use .NET SDK 10
+            inputs:
+              packageType: sdk
+              version: 10.0.x
+          - task: NuGetAuthenticate@1
+            displayName: Authenticate to Azure Artifacts
+          - script: dotnet build AzureSecureAccess/AzureSecureAccess.csproj -c $(buildConfiguration)
+            displayName: dotnet build
+          - script: dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c $(buildConfiguration) --no-build --output $(Build.ArtifactStagingDirectory)
+            displayName: dotnet pack
+          - task: NuGetCommand@2
+            displayName: dotnet push
+            inputs:
+              command: push
+              packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
+              publishVstsFeed: 'drubis628/drubis628'
+              allowPackageConflicts: true
