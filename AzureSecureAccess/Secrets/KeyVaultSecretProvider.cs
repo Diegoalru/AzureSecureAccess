@@ -1,16 +1,26 @@
-﻿using System;
+﻿using Azure;
 using Azure.Core;
 using Azure.Security.KeyVault.Secrets;
+using AzureSecureAccess.Exceptions;
+using AzureSecureAccess.Resilience;
+using Polly;
 
 namespace AzureSecureAccess.Secrets;
 
 public class KeyVaultSecretProvider : ISecretManager
 {
     private readonly SecretClient _secretClient;
+    private readonly ResiliencePipeline _resiliencePipeline;
 
     public KeyVaultSecretProvider(SecretClient secretClient)
+        : this(secretClient, ResiliencePipelineProvider.GetKeyVaultPipeline())
+    {
+    }
+
+    public KeyVaultSecretProvider(SecretClient secretClient, ResiliencePipeline resiliencePipeline)
     {
         _secretClient = secretClient ?? throw new ArgumentNullException(nameof(secretClient));
+        _resiliencePipeline = resiliencePipeline ?? throw new ArgumentNullException(nameof(resiliencePipeline));
     }
 
     public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential)
@@ -24,12 +34,19 @@ public class KeyVaultSecretProvider : ISecretManager
     {
         try
         {
-            var secret = await _secretClient.GetSecretAsync(secretName, null, default);
-            return secret.Value.Value;
+            return await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
+                return secret.Value.Value;
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
         {
-            throw new InvalidOperationException($"Error al obtener el secreto '{secretName}'.", ex);
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
+        {
+            throw new InvalidOperationException($"Error inesperado al obtener el secreto '{secretName}'.", ex);
         }
     }
 
@@ -37,13 +54,20 @@ public class KeyVaultSecretProvider : ISecretManager
     {
         try
         {
-            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, default);
-            return secret.Value.Value;
+            return await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
+                return secret.Value.Value;
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
+        {
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
         {
             throw new InvalidOperationException(
-                $"Error al obtener la versión '{secretVersion}' del secreto '{secretName}'.", ex);
+                $"Error inesperado al obtener la versión '{secretVersion}' del secreto '{secretName}'.", ex);
         }
     }
 
@@ -51,11 +75,18 @@ public class KeyVaultSecretProvider : ISecretManager
     {
         try
         {
-            await _secretClient.SetSecretAsync(secretName, secretValue);
+            await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                await _secretClient.SetSecretAsync(secretName, secretValue, ct);
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
         {
-            throw new InvalidOperationException($"Error al guardar el secreto '{secretName}'.", ex);
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
+        {
+            throw new InvalidOperationException($"Error inesperado al guardar el secreto '{secretName}'.", ex);
         }
     }
 
@@ -63,11 +94,18 @@ public class KeyVaultSecretProvider : ISecretManager
     {
         try
         {
-            await _secretClient.StartDeleteSecretAsync(secretName);
+            await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                await _secretClient.StartDeleteSecretAsync(secretName, ct);
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
         {
-            throw new InvalidOperationException($"Error al eliminar el secreto '{secretName}'.", ex);
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
+        {
+            throw new InvalidOperationException($"Error inesperado al eliminar el secreto '{secretName}'.", ex);
         }
     }
 
@@ -75,11 +113,18 @@ public class KeyVaultSecretProvider : ISecretManager
     {
         try
         {
-            await _secretClient.PurgeDeletedSecretAsync(secretName);
+            await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                await _secretClient.PurgeDeletedSecretAsync(secretName, ct);
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
         {
-            throw new InvalidOperationException($"Error al purgar el secreto '{secretName}'.", ex);
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
+        {
+            throw new InvalidOperationException($"Error inesperado al purgar el secreto '{secretName}'.", ex);
         }
     }
 

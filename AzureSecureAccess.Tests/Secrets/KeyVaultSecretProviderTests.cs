@@ -1,7 +1,10 @@
 using Azure;
 using Azure.Security.KeyVault.Secrets;
+using AzureSecureAccess.Exceptions;
 using AzureSecureAccess.Secrets;
 using Moq;
+using Polly;
+using Polly.Retry;
 
 namespace AzureSecureAccess.Tests.Secrets;
 
@@ -13,7 +16,18 @@ public class KeyVaultSecretProviderTests
     public KeyVaultSecretProviderTests()
     {
         _mockSecretClient = new Mock<SecretClient>();
-        _provider = new KeyVaultSecretProvider(_mockSecretClient.Object);
+
+        // We use a fast retry policy for testing to avoid delays
+        var testPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                ShouldHandle = new PredicateBuilder().Handle<RequestFailedException>(ex => ex.Status == 429),
+                MaxRetryAttempts = 2,
+                Delay = TimeSpan.Zero
+            })
+            .Build();
+
+        _provider = new KeyVaultSecretProvider(_mockSecretClient.Object, testPipeline);
     }
 
     [Fact]
@@ -23,7 +37,7 @@ public class KeyVaultSecretProviderTests
         var secretName = "test-secret";
         var secretValue = "secret-value";
         var keyVaultSecret = new KeyVaultSecret(secretName, secretValue);
-        
+
         var mockResponse = new Mock<Response<KeyVaultSecret>>();
         mockResponse.SetupGet(r => r.Value).Returns(keyVaultSecret);
 
@@ -39,6 +53,59 @@ public class KeyVaultSecretProviderTests
     }
 
     [Fact]
+    public async Task GetSecretValueAsync_ThrowsKeyVaultSecretNotFoundException_WhenStatus404()
+    {
+        // Arrange
+        var secretName = "missing-secret";
+        _mockSecretClient
+            .Setup(c => c.GetSecretAsync(secretName, null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(404, "Not Found"));
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<KeyVaultSecretNotFoundException>(() =>
+            _provider.GetSecretValueAsync(secretName));
+        Assert.Equal(secretName, ex.SecretName);
+    }
+
+    [Fact]
+    public async Task GetSecretValueAsync_ThrowsKeyVaultAccessDeniedException_WhenStatus403()
+    {
+        // Arrange
+        var secretName = "forbidden-secret";
+        _mockSecretClient
+            .Setup(c => c.GetSecretAsync(secretName, null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(403, "Forbidden"));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<KeyVaultAccessDeniedException>(() =>
+            _provider.GetSecretValueAsync(secretName));
+    }
+
+    [Fact]
+    public async Task GetSecretValueAsync_RetriesOnTransientError()
+    {
+        // Arrange
+        var secretName = "throttled-secret";
+        var secretValue = "eventual-value";
+        var keyVaultSecret = new KeyVaultSecret(secretName, secretValue);
+        var mockResponse = new Mock<Response<KeyVaultSecret>>();
+        mockResponse.SetupGet(r => r.Value).Returns(keyVaultSecret);
+
+        _mockSecretClient
+            .SetupSequence(c => c.GetSecretAsync(secretName, null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(429, "Too Many Requests"))
+            .ReturnsAsync(mockResponse.Object);
+
+        // Act
+        var result = await _provider.GetSecretValueAsync(secretName);
+
+        // Assert
+        Assert.Equal(secretValue, result);
+        _mockSecretClient.Verify(c => c.GetSecretAsync(secretName, null, It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
     public async Task GetSecretVersionValueAsync_ReturnsValueFromClient()
     {
         // Arrange
@@ -46,7 +113,7 @@ public class KeyVaultSecretProviderTests
         var secretVersion = "v1";
         var secretValue = "secret-value";
         var keyVaultSecret = new KeyVaultSecret(secretName, secretValue);
-        
+
         var mockResponse = new Mock<Response<KeyVaultSecret>>();
         mockResponse.SetupGet(r => r.Value).Returns(keyVaultSecret);
 
@@ -67,7 +134,7 @@ public class KeyVaultSecretProviderTests
         // Arrange
         var secretName = "test-secret";
         var secretValue = "new-value";
-        
+
         var mockResponse = new Mock<Response<KeyVaultSecret>>();
 
         _mockSecretClient
@@ -78,6 +145,46 @@ public class KeyVaultSecretProviderTests
         await _provider.SetSecretValueAsync(secretName, secretValue);
 
         // Assert
-        _mockSecretClient.Verify(c => c.SetSecretAsync(secretName, secretValue, It.IsAny<CancellationToken>()), Times.Once);
+        _mockSecretClient.Verify(c => c.SetSecretAsync(secretName, secretValue, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task SetSecretValueAsync_RetriesOnTransientError()
+    {
+        // Arrange
+        var secretName = "throttled-secret";
+        var secretValue = "new-value";
+        var mockResponse = new Mock<Response<KeyVaultSecret>>();
+
+        _mockSecretClient
+            .SetupSequence(c => c.SetSecretAsync(secretName, secretValue, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(429, "Too Many Requests"))
+            .ReturnsAsync(mockResponse.Object);
+
+        // Act
+        await _provider.SetSecretValueAsync(secretName, secretValue);
+
+        // Assert
+        _mockSecretClient.Verify(c => c.SetSecretAsync(secretName, secretValue, It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task DeleteSecretAsync_CallsClient()
+    {
+        // Arrange
+        var secretName = "delete-me";
+        var mockResponse = new Mock<Response<DeleteSecretOperation>>();
+
+        _mockSecretClient
+            .Setup(c => c.StartDeleteSecretAsync(secretName, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(mockResponse.Object);
+
+        // Act
+        await _provider.DeleteSecretAsync(secretName);
+
+        // Assert
+        _mockSecretClient.Verify(c => c.StartDeleteSecretAsync(secretName, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

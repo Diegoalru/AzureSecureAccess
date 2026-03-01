@@ -13,6 +13,7 @@ to SQL Server databases using **Always Encrypted** with Azure Key Vault as the k
 - **Certificate Providers**: Load X509 certificates from file, OS store, or Key Vault
 - **Performance**: Built-in caching to reduce API calls and latency
 - **Clean Architecture**: Domain-driven namespaces for intuitive discovery
+- **Resilience**: Built-in retry policies for Azure services using Polly
 
 ---
 
@@ -128,6 +129,16 @@ var connection = await new SecureConnectionBuilder()
 
 await connection.OpenAsync();
 ```
+
+### 5. Resilience and Error Handling
+
+The library includes built-in resilience using **Polly** to handle transient errors (network issues, throttling) and provides domain-specific exceptions for fatal errors.
+
+- **Automatic Retries**: Operations are retried automatically on 408 (Timeout), 429 (Too Many Requests), and 5xx (Server Errors).
+- **Specific Exceptions**:
+    - `KeyVaultSecretNotFoundException`: When a secret does not exist (404).
+    - `KeyVaultAccessDeniedException`: When permissions are missing (403).
+    - `KeyVaultOperationException`: For other Azure-related failures.
 
 ---
 

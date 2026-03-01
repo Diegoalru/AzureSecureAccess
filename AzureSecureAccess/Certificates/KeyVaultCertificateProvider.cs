@@ -1,8 +1,12 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Azure;
 using Azure.Core;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Secrets;
+using AzureSecureAccess.Exceptions;
+using AzureSecureAccess.Resilience;
+using Polly;
 
 namespace AzureSecureAccess.Certificates;
 
@@ -14,12 +18,32 @@ public class KeyVaultCertificateProvider : ICertificateProvider
 {
     private readonly CertificateClient _certificateClient;
     private readonly SecretClient _secretClient;
+    private readonly ResiliencePipeline _resiliencePipeline;
 
     public KeyVaultCertificateProvider(string keyVaultName, TokenCredential credential)
+        : this(keyVaultName, credential, ResiliencePipelineProvider.GetKeyVaultPipeline())
     {
-        var keyVaultUri = new Uri($"https://{keyVaultName}.vault.azure.net/");
-        _certificateClient = new CertificateClient(keyVaultUri, credential);
-        _secretClient = new SecretClient(keyVaultUri, credential);
+    }
+
+    public KeyVaultCertificateProvider(string keyVaultName, TokenCredential credential,
+        ResiliencePipeline resiliencePipeline)
+        : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, resiliencePipeline)
+    {
+    }
+
+    public KeyVaultCertificateProvider(Uri vaultUri, TokenCredential credential,
+        ResiliencePipeline resiliencePipeline)
+        : this(new CertificateClient(vaultUri, credential), new SecretClient(vaultUri, credential),
+            resiliencePipeline)
+    {
+    }
+
+    public KeyVaultCertificateProvider(CertificateClient certificateClient, SecretClient secretClient,
+        ResiliencePipeline resiliencePipeline)
+    {
+        _certificateClient = certificateClient ?? throw new ArgumentNullException(nameof(certificateClient));
+        _secretClient = secretClient ?? throw new ArgumentNullException(nameof(secretClient));
+        _resiliencePipeline = resiliencePipeline ?? throw new ArgumentNullException(nameof(resiliencePipeline));
     }
 
     /// <summary>
@@ -37,13 +61,20 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     {
         try
         {
-            var response = await _certificateClient.GetCertificateAsync(certificateName);
-            return response.Value;
+            return await _resiliencePipeline.ExecuteAsync(async ct =>
+            {
+                var response = await _certificateClient.GetCertificateAsync(certificateName, ct);
+                return response.Value;
+            });
         }
-        catch (Exception ex)
+        catch (RequestFailedException ex)
+        {
+            throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
         {
             throw new InvalidOperationException(
-                $"Error al obtener el certificado '{certificateName}'.", ex);
+                $"Error inesperado al obtener el certificado '{certificateName}'.", ex);
         }
     }
 
@@ -54,50 +85,54 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     {
         try
         {
-            // Step 1: Get certificate metadata to find the secret identifier
-            var cert = await _certificateClient.GetCertificateAsync(certificateName);
-            
-            // The SecretId is a URI: https://vault.azure.net/secrets/secret-name/version
-            // We need the secret name (segment at index 2)
-            var secretName = cert.Value.SecretId.Segments[2].TrimEnd('/');
-
-            // Step 2: Download the secret (which contains the full PFX/PEM)
-            var secret = await _secretClient.GetSecretAsync(secretName);
-            var secretValue = secret.Value;
-
-            if (secretValue.Properties.ContentType == "application/x-pkcs12")
+            return await _resiliencePipeline.ExecuteAsync(async ct =>
             {
-                var pfxBytes = Convert.FromBase64String(secretValue.Value);
-#if NET9_0_OR_GREATER
-                return X509CertificateLoader.LoadPkcs12(pfxBytes, null);
-#else
-                return new X509Certificate2(pfxBytes);
-#endif
-            }
+                // Step 1: Get certificate metadata to find the secret identifier
+                var certResponse = await _certificateClient.GetCertificateAsync(certificateName, ct);
+                var cert = certResponse.Value;
 
-            if (secretValue.Properties.ContentType == "application/x-pem-file")
-            {
-#if NET9_0_OR_GREATER
-                return X509CertificateLoader.LoadCertificate(
-                    Encoding.UTF8.GetBytes(secretValue.Value));
-#else
-                return new X509Certificate2(
-                    Encoding.UTF8.GetBytes(secretValue.Value));
-#endif
-            }
+                // The SecretId is a URI: https://vault.azure.net/secrets/secret-name/version
+                // We need the secret name (segment at index 2)
+                var secretName = cert.SecretId.Segments[2].TrimEnd('/');
 
-            throw new InvalidOperationException(
-                $"Tipo de contenido no soportado: '{secretValue.Properties.ContentType}'. " +
-                "Se esperaba 'application/x-pkcs12' o 'application/x-pem-file'.");
+                // Step 2: Download the secret (which contains the full PFX/PEM)
+                var secretResponse = await _secretClient.GetSecretAsync(secretName, null, ct);
+                var secretValue = secretResponse.Value;
+
+                if (secretValue.Properties.ContentType == "application/x-pkcs12")
+                {
+                    var pfxBytes = Convert.FromBase64String(secretValue.Value);
+#if NET9_0_OR_GREATER
+                    return X509CertificateLoader.LoadPkcs12(pfxBytes, null);
+#else
+                    return new X509Certificate2(pfxBytes);
+#endif
+                }
+
+                if (secretValue.Properties.ContentType == "application/x-pem-file")
+                {
+#if NET9_0_OR_GREATER
+                    return X509CertificateLoader.LoadCertificate(
+                        Encoding.UTF8.GetBytes(secretValue.Value));
+#else
+                    return new X509Certificate2(
+                        Encoding.UTF8.GetBytes(secretValue.Value));
+#endif
+                }
+
+                throw new InvalidOperationException(
+                    $"Tipo de contenido no soportado: '{secretValue.Properties.ContentType}'. " +
+                    "Se esperaba 'application/x-pkcs12' o 'application/x-pem-file'.");
+            });
         }
-        catch (InvalidOperationException)
+        catch (RequestFailedException ex)
         {
-            throw;
+            throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not KeyVaultException)
         {
             throw new InvalidOperationException(
-                $"Error al descargar el certificado '{certificateName}' con clave privada.", ex);
+                $"Error inesperado al descargar el certificado '{certificateName}' con clave privada.", ex);
         }
     }
 }
