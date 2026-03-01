@@ -15,8 +15,8 @@
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <PackageReadmeFile>README.md</PackageReadmeFile>
 
-        <AssemblyVersion>1.0.7</AssemblyVersion>
-        <Version>1.0.7</Version>
+        <AssemblyVersion>1.0.8</AssemblyVersion>
+        <Version>1.0.8</Version>
     </PropertyGroup>
 
     <ItemGroup>
