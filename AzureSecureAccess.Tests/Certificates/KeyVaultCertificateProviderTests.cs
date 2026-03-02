@@ -66,4 +66,55 @@ public class KeyVaultCertificateProviderTests
         _mockCertificateClient.Verify(c => c.GetCertificateAsync(certName, It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
+
+    [Fact]
+    public async Task GetCertificateMetadataAsync_ThrowsKeyVaultCertificateNotFoundException_WhenStatus404()
+    {
+        // Arrange
+        var certName = "missing-cert";
+        _mockCertificateClient
+            .Setup(c => c.GetCertificateAsync(certName, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(404, "Not Found"));
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<KeyVaultCertificateNotFoundException>(() =>
+            _provider.GetCertificateMetadataAsync(certName));
+        Assert.Equal(certName, ex.CertificateName);
+    }
+
+    [Fact]
+    public async Task DownloadCertificateWithPrivateKeyAsync_ThrowsCertificateNotFoundException_WhenStatus404()
+    {
+        // Arrange — the first call inside DownloadCertificateWithPrivateKeyAsync
+        // is to _certificateClient.GetCertificateAsync, so a 404 there should map correctly.
+        var certName = "missing-cert";
+        _mockCertificateClient
+            .Setup(c => c.GetCertificateAsync(certName, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RequestFailedException(404, "Not Found"));
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<KeyVaultCertificateNotFoundException>(() =>
+            _provider.DownloadCertificateWithPrivateKeyAsync(certName));
+        Assert.Equal(certName, ex.CertificateName);
+    }
+
+    [Fact]
+    public async Task GetCertificateMetadataAsync_ThrowsInvalidOperationException_OnUnexpectedError()
+    {
+        // Arrange
+        var certName = "error-cert";
+        var noRetryPipeline = new ResiliencePipelineBuilder().Build();
+        var certClient = new Mock<CertificateClient>();
+        var secretClient = new Mock<SecretClient>();
+        var provider = new KeyVaultCertificateProvider(certClient.Object, secretClient.Object, noRetryPipeline);
+
+        certClient
+            .Setup(c => c.GetCertificateAsync(certName, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.GetCertificateMetadataAsync(certName));
+        Assert.Contains("inesperado", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -25,7 +25,7 @@ public class ObservabilityTests
             .Setup(c => c.GetSecretAsync(secretName, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(mockResponse.Object);
         
-        var provider = new KeyVaultSecretProvider(mockSecretClient.Object, Resilience.ResiliencePipelineProvider.GetKeyVaultPipeline(), mockLogger.Object);
+        var provider = new KeyVaultSecretProvider(mockSecretClient.Object, AzureSecureAccess.Resilience.ResiliencePipelineProvider.GetKeyVaultPipeline(), mockLogger.Object);
 
         // Act
         var result = await provider.GetSecretValueAsync(secretName);

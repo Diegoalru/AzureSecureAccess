@@ -57,6 +57,47 @@ public class CachedSecretProviderTests
         Assert.Contains("retornó null", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task GetSecretValueAsync_DifferentNames_DoNotShareCache()
+    {
+        var inner = new CountingSecretProvider("value");
+        using var provider = new CachedSecretProvider(inner, TimeSpan.FromMinutes(5));
+
+        await provider.GetSecretValueAsync("secret-a");
+        await provider.GetSecretValueAsync("secret-b");
+
+        Assert.Equal(2, inner.ValueCalls);
+    }
+
+    [Fact]
+    public async Task GetSecretVersionValueAsync_DifferentVersions_DoNotShareCache()
+    {
+        var inner = new CountingSecretProvider("value");
+        using var provider = new CachedSecretProvider(inner, TimeSpan.FromMinutes(5));
+
+        await provider.GetSecretVersionValueAsync("secret", "v1");
+        await provider.GetSecretVersionValueAsync("secret", "v2");
+
+        Assert.Equal(2, inner.VersionCalls);
+    }
+
+    [Fact]
+    public async Task GetSecretValueAsync_ConcurrentCalls_OnlyCallsInnerOnce()
+    {
+        var inner = new SlowCountingSecretProvider("concurrent-value", delay: TimeSpan.FromMilliseconds(100));
+        using var provider = new CachedSecretProvider(inner, TimeSpan.FromMinutes(5));
+
+        // Launch 10 concurrent requests for the same secret
+        var tasks = Enumerable.Range(0, 10)
+            .Select(_ => provider.GetSecretValueAsync("same-secret"))
+            .ToArray();
+
+        var results = await Task.WhenAll(tasks);
+
+        Assert.All(results, r => Assert.Equal("concurrent-value", r));
+        Assert.Equal(1, inner.ValueCalls);
+    }
+
     private sealed class CountingSecretProvider(string value) : ISecretReader
     {
         public int ValueCalls { get; private set; }
@@ -85,6 +126,24 @@ public class CachedSecretProviderTests
         public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
         {
             return Task.FromResult<string>(null!);
+        }
+    }
+
+    private sealed class SlowCountingSecretProvider(string value, TimeSpan delay) : ISecretReader
+    {
+        private int _valueCalls;
+        public int ValueCalls => _valueCalls;
+
+        public async Task<string> GetSecretValueAsync(string secretName)
+        {
+            Interlocked.Increment(ref _valueCalls);
+            await Task.Delay(delay);
+            return value;
+        }
+
+        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        {
+            return Task.FromResult(value);
         }
     }
 }

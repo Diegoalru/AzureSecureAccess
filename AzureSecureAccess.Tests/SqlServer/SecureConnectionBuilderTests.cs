@@ -1,8 +1,6 @@
 using Azure.Core;
 using AzureSecureAccess.Authentication;
-using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
-using Moq;
 using Microsoft.Data.SqlClient;
 
 namespace AzureSecureAccess.Tests.SqlServer;
@@ -75,6 +73,15 @@ public class SecureConnectionBuilderTests
             .WithCredential(new StubCredentialProvider());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BuildAsync());
+    }
+
+    [Fact]
+    public async Task BuildAsync_ThrowsWhenCredentialMissing()
+    {
+        var builder = new SecureConnectionBuilder()
+            .WithConnectionString("Server=localhost;Database=master;Trusted_Connection=True;");
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => builder.BuildAsync());
     }
 
     private sealed class StubCredentialProvider : ICredentialProvider
