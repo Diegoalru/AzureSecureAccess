@@ -64,8 +64,16 @@ public class KeyVaultSecretProvider : ISecretManager
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al recuperar el secreto '{SecretName}' desde '{VaultUri}'. Código de estado: {Status}.", 
-                secretName, _secretClient.VaultUri, ex.Status);
+            var requestId = ex.Data["RequestId"]?.ToString();
+            if (string.IsNullOrEmpty(requestId))
+            {
+                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+            }
+            var correlationId = requestId ?? "N/A";
+
+            _logger.LogError(ex, 
+                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
+                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
         }
         catch (Exception ex) when (ex is not KeyVaultException)
@@ -92,8 +100,16 @@ public class KeyVaultSecretProvider : ISecretManager
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al recuperar la versión '{SecretVersion}' del secreto '{SecretName}' desde '{VaultUri}'. Código de estado: {Status}.", 
-                secretVersion, secretName, _secretClient.VaultUri, ex.Status);
+            var requestId = ex.Data["RequestId"]?.ToString();
+            if (string.IsNullOrEmpty(requestId))
+            {
+                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+            }
+            var correlationId = requestId ?? "N/A";
+
+            _logger.LogError(ex, 
+                "Fallo en Azure Key Vault al acceder a la versión '{SecretVersion}' del secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
+                secretVersion, secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
         }
         catch (Exception ex) when (ex is not KeyVaultException)
@@ -120,8 +136,16 @@ public class KeyVaultSecretProvider : ISecretManager
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al guardar el secreto '{SecretName}' en '{VaultUri}'. Código de estado: {Status}.", 
-                secretName, _secretClient.VaultUri, ex.Status);
+            var requestId = ex.Data["RequestId"]?.ToString();
+            if (string.IsNullOrEmpty(requestId))
+            {
+                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+            }
+            var correlationId = requestId ?? "N/A";
+
+            _logger.LogError(ex, 
+                "Fallo en Azure Key Vault al guardar el secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
+                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
         }
         catch (Exception ex) when (ex is not KeyVaultException)
@@ -147,8 +171,16 @@ public class KeyVaultSecretProvider : ISecretManager
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al eliminar el secreto '{SecretName}' en '{VaultUri}'. Código de estado: {Status}.", 
-                secretName, _secretClient.VaultUri, ex.Status);
+            var requestId = ex.Data["RequestId"]?.ToString();
+            if (string.IsNullOrEmpty(requestId))
+            {
+                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+            }
+            var correlationId = requestId ?? "N/A";
+
+            _logger.LogError(ex, 
+                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
+                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
         }
         catch (Exception ex) when (ex is not KeyVaultException)
@@ -174,8 +206,16 @@ public class KeyVaultSecretProvider : ISecretManager
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al purgar el secreto '{SecretName}' de '{VaultUri}'. Código de estado: {Status}.", 
-                secretName, _secretClient.VaultUri, ex.Status);
+            var requestId = ex.Data["RequestId"]?.ToString();
+            if (string.IsNullOrEmpty(requestId))
+            {
+                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+            }
+            var correlationId = requestId ?? "N/A";
+
+            _logger.LogError(ex, 
+                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
+                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
         }
         catch (Exception ex) when (ex is not KeyVaultException)
