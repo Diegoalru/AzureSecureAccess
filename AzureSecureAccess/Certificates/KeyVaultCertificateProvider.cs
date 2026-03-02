@@ -116,9 +116,9 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 var certResponse = await _certificateClient.GetCertificateAsync(certificateName, ct);
                 var cert = certResponse.Value;
 
-                // The SecretId is a URI: https://vault.azure.net/secrets/secret-name/version
-                // We need the secret name (segment at index 2)
-                var secretName = cert.SecretId.Segments[2].TrimEnd('/');
+                // Use the official SDK class to parse the SecretId URI safely
+                var identifier = new KeyVaultSecretIdentifier(cert.SecretId);
+                var secretName = identifier.Name;
 
                 _logger.LogDebug("Certificado '{CertificateName}' mapeado al secreto '{SecretName}'.", 
                     certificateName, secretName);
