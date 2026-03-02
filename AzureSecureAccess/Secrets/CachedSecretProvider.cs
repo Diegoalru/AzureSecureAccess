@@ -14,6 +14,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     private readonly TimeSpan _cacheDuration;
     private readonly ISecretReader _inner;
     private readonly ILogger<CachedSecretProvider> _logger;
+    private readonly SemaphoreSlim _semaphore = new(1, 1);
 
     public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null)
         : this(inner, cacheDuration, NullLogger<CachedSecretProvider>.Instance)
@@ -41,6 +42,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         {
             _cache.Dispose();
         }
+        _semaphore.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -48,52 +50,69 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     {
         var cacheKey = $"secret:{secretName}";
         
-        if (_cache.TryGetValue(cacheKey, out _))
+        if (_cache.TryGetValue(cacheKey, out string? cachedValue))
         {
             _logger.LogDebug("Cache HIT para el secreto '{SecretName}'.", secretName);
+            return cachedValue!;
         }
 
-        return await _cache.GetOrCreateAsync(cacheKey, async entry =>
+        await _semaphore.WaitAsync();
+        try
         {
+            if (_cache.TryGetValue(cacheKey, out cachedValue))
+            {
+                return cachedValue!;
+            }
+
             _logger.LogInformation("Cache MISS para el secreto '{SecretName}'. Recuperando de la fuente.", secretName);
-            entry.AbsoluteExpirationRelativeToNow = _cacheDuration;
             
             var value = await _inner.GetSecretValueAsync(secretName);
+            if (value == null) throw new InvalidOperationException($"El secreto '{secretName}' retornó null.");
+
+            _cache.Set(cacheKey, value, _cacheDuration);
+            _logger.LogDebug("Secreto '{SecretName}' guardado en caché por {Duration}.", secretName, _cacheDuration);
             
-            if (value != null)
-            {
-                _logger.LogDebug("Secreto '{SecretName}' guardado en caché por {Duration}.", secretName, _cacheDuration);
-            }
-            
-            return value ?? throw new InvalidOperationException($"El secreto '{secretName}' retornó null.");
-        }) ?? throw new InvalidOperationException($"Fallo al obtener o crear el secreto '{secretName}' en el caché.");
+            return value;
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     public async Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
     {
         var cacheKey = $"secret:{secretName}:{secretVersion}";
 
-        if (_cache.TryGetValue(cacheKey, out _))
+        if (_cache.TryGetValue(cacheKey, out string? cachedValue))
         {
             _logger.LogDebug("Cache HIT para el secreto '{SecretName}' versión '{SecretVersion}'.", secretName, secretVersion);
+            return cachedValue!;
         }
 
-        return await _cache.GetOrCreateAsync(cacheKey, async entry =>
+        await _semaphore.WaitAsync();
+        try
         {
-            _logger.LogInformation("Cache MISS para el secreto '{SecretName}' versión '{SecretVersion}'. Recuperando de la fuente.", 
-                secretName, secretVersion);
-            entry.AbsoluteExpirationRelativeToNow = _cacheDuration;
-
-            var value = await _inner.GetSecretVersionValueAsync(secretName, secretVersion);
-
-            if (value != null)
+            if (_cache.TryGetValue(cacheKey, out cachedValue))
             {
-                _logger.LogDebug("Secreto '{SecretName}' versión '{SecretVersion}' guardado en caché por {Duration}.", 
-                    secretName, secretVersion, _cacheDuration);
+                return cachedValue!;
             }
 
-            return value ?? throw new InvalidOperationException(
-                $"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
-        }) ?? throw new InvalidOperationException($"Fallo al obtener o crear la versión '{secretVersion}' del secreto '{secretName}' en el caché.");
+            _logger.LogInformation("Cache MISS para el secreto '{SecretName}' versión '{SecretVersion}'. Recuperando de la fuente.", 
+                secretName, secretVersion);
+            
+            var value = await _inner.GetSecretVersionValueAsync(secretName, secretVersion);
+            if (value == null) throw new InvalidOperationException($"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
+
+            _cache.Set(cacheKey, value, _cacheDuration);
+            _logger.LogDebug("Secreto '{SecretName}' versión '{SecretVersion}' guardado en caché por {Duration}.", 
+                secretName, secretVersion, _cacheDuration);
+            
+            return value;
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 }
