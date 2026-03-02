@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
@@ -6,17 +6,22 @@
         <Nullable>enable</Nullable>
 
         <!-- Package information -->
+        <PackageId>AzureSecureAccess</PackageId>
         <Title>AzureSecureAccess</Title>
         <Authors>DARS Solutions</Authors>
-        <Description>Biblioteca encargada de la conexion con Azure AD.</Description>
-        <PackageTags>Azure;Credentials;Always Encrypted</PackageTags>
+        <Description>A modern .NET library for secure access to Azure Key Vault secrets, certificates, and SQL Server Always Encrypted. Supports flexible authentication (Client Secret, Certificate, Managed Identity, DefaultAzureCredential), in-memory caching, structured logging, and built-in Polly retry policies.</Description>
+        <PackageTags>Azure;KeyVault;Secrets;Certificates;AlwaysEncrypted;SqlServer;Identity;Polly;Resilience;Caching</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/drubis628/AzureSecureAccess</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/drubis628/AzureSecureAccess</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
 
         <!-- Nuget -->
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <PackageReadmeFile>README.md</PackageReadmeFile>
 
-        <AssemblyVersion>1.1.0</AssemblyVersion>
-        <Version>1.1.0</Version>
+        <AssemblyVersion>1.2.0</AssemblyVersion>
+        <Version>1.2.0</Version>
     </PropertyGroup>
 
     <ItemGroup>

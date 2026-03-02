@@ -78,12 +78,9 @@ stages:
       - IntegrationTests
     condition: |
       and(
-        succeeded('UnitTests'),
-        or(
-          succeeded('IntegrationTests'),
-          and(ne(variables['RUN_INTEGRATION_TESTS'], 'true'), eq(dependencies.IntegrationTests.result, 'Skipped'))
-        ),
-        eq(variables['Build.SourceBranch'], 'refs/heads/master')
+        eq(variables['Build.SourceBranch'], 'refs/heads/master'),
+        eq(dependencies.UnitTests.result, 'Succeeded'),
+        in(dependencies.IntegrationTests.result, 'Succeeded', 'Skipped')
       )
     jobs:
       - job: deploy
@@ -117,6 +114,5 @@ stages:
               publishVstsFeed: 'drubis628'
               allowPackageConflicts: true
               arguments: '--skip-duplicate'
-
           - script: dotnet nuget push $(Build.ArtifactStagingDirectory)/*.nupkg --source https://api.nuget.org/v3/index.json --api-key $(NUGET_ORG_API_KEY) --skip-duplicate
             displayName: dotnet push (NuGet.org)
