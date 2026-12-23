@@ -296,6 +296,16 @@ Run integration tests:
 RUN_INTEGRATION_TESTS=true dotnet test -f net8.0
 ```
 
+### Releasing
+
+GitHub Actions runs the unit tests on every push and pull request to `master`. To publish a version to NuGet.org, update
+`Version` and `AssemblyVersion` in the project file, merge to `master`, and push a tag with the same number:
+
+```bash
+git tag 1.3.0
+git push origin 1.3.0
+```
+
 ### Azure Pipelines Variable Group
 
 The pipeline expects a variable group named `AzureSecureAccess-Integration`.
