@@ -193,7 +193,7 @@ Notes:
 - Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires; `AddSecureSqlConnection` recovers on its own.
 - `WithAlwaysEncrypted()` equals `Column Encryption Setting=Enabled`. Without it, the connection string decides.
 - If you set both sources, the direct connection string wins and a warning is logged.
-- `Authentication=Active Directory ...` in the connection string works without installing another package.
+- Microsoft Entra ID works without installing another package. With `Server=...;Database=...;Authentication=Active Directory Default;` the connection string holds no password.
 
 #### Connections created by other code
 
@@ -393,6 +393,7 @@ Required environment variables:
 - `AZURE_CLIENT_SECRET`
 - `AZURE_KEYVAULT_KEY_ID`
 - `AZURE_KEYVAULT_NAME`
+- `AZURE_SQL_SERVER` and `AZURE_SQL_DATABASE` (optional, for the Azure SQL test; the app registration must be the server's Microsoft Entra administrator)
 
 Instead of `AZURE_KEYVAULT_KEY_ID` you can set:
 

@@ -1,5 +1,3 @@
-using System.Data;
-using System.Security.Cryptography;
 using Azure.Core;
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Secrets;
@@ -38,14 +36,14 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
                 .WithAlwaysEncrypted()
                 .Build();
             await connection.OpenAsync();
-            await AssertRoundtripAsync(connection);
+            await EncryptedTable.AssertRoundtripAsync(connection);
         }
         else
         {
             AlwaysEncryptedProvider.RegisterKeyVaultProvider(credential);
             await using var connection = new SqlConnection(connectionString + ";Column Encryption Setting=Enabled");
             await connection.OpenAsync();
-            await AssertRoundtripAsync(connection);
+            await EncryptedTable.AssertRoundtripAsync(connection);
         }
     }
 
@@ -68,7 +66,7 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         try
         {
             await using var connection = await services.GetRequiredService<ISecureSqlConnectionFactory>().OpenAsync();
-            await AssertRoundtripAsync(connection);
+            await EncryptedTable.AssertRoundtripAsync(connection);
         }
         finally
         {
@@ -85,7 +83,7 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
 
         await using var connection = builder.Build();
         await connection.OpenAsync();
-        await AssertRoundtripAsync(connection);
+        await EncryptedTable.AssertRoundtripAsync(connection);
 
         Assert.True(keys.Decryptions > 0);
     }
@@ -98,13 +96,13 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         await using (var writer = CreateBuilder(connectionString, keys).WithAlwaysEncrypted().Build())
         {
             await writer.OpenAsync();
-            await AssertRoundtripAsync(writer);
+            await EncryptedTable.AssertRoundtripAsync(writer);
         }
 
         await using var connection = CreateBuilder(connectionString, keys).Build();
         await connection.OpenAsync();
 
-        Assert.IsType<byte[]>(await ReadAsync(connection));
+        Assert.IsType<byte[]>(await EncryptedTable.ReadAsync(connection));
     }
 
     [Fact]
@@ -118,20 +116,20 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         await using (var connection = allowedBuilder.Build())
         {
             await connection.OpenAsync();
-            await AssertRoundtripAsync(connection);
+            await EncryptedTable.AssertRoundtripAsync(connection);
         }
 
         // Same server, database and pool: the key unwrapped above must not leak into this connection.
         await using (var connection = deniedBuilder.Build())
         {
             await connection.OpenAsync();
-            await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(connection));
+            await Assert.ThrowsAnyAsync<Exception>(() => EncryptedTable.ReadAsync(connection));
         }
 
         await using (var connection = allowedBuilder.Build())
         {
             await connection.OpenAsync();
-            Assert.Equal(Value, await ReadAsync(connection));
+            Assert.Equal(EncryptedTable.Value, await EncryptedTable.ReadAsync(connection));
         }
     }
 
@@ -158,11 +156,9 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         await using var people = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("people").OpenAsync();
 
         Assert.NotEqual(sales.Database, people.Database);
-        await AssertRoundtripAsync(sales);
-        await AssertRoundtripAsync(people);
+        await EncryptedTable.AssertRoundtripAsync(sales);
+        await EncryptedTable.AssertRoundtripAsync(people);
     }
-
-    private const string Value = "always-encrypted";
 
     private static SecureConnectionBuilder CreateBuilder(string connectionString, SqlColumnEncryptionKeyStoreProvider keys) =>
         new SecureConnectionBuilder { KeyStoreProviderFactory = _ => keys }
@@ -175,23 +171,6 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         return Mock.Of<ICredentialProvider>(p => p.GetCredential() == credential);
     }
 
-    private static async Task AssertRoundtripAsync(SqlConnection connection)
-    {
-        await using var insert = connection.CreateCommand();
-        insert.CommandText = "INSERT INTO dbo.Demo (SecretValue) VALUES (@value);";
-        insert.Parameters.Add(new SqlParameter("@value", SqlDbType.NVarChar, 100) { Value = Value });
-        await insert.ExecuteNonQueryAsync();
-
-        Assert.Equal(Value, await ReadAsync(connection));
-    }
-
-    private static async Task<object?> ReadAsync(SqlConnection connection)
-    {
-        await using var select = connection.CreateCommand();
-        select.CommandText = "SELECT TOP 1 SecretValue FROM dbo.Demo;";
-        return await select.ExecuteScalarAsync();
-    }
-
     /// <summary>
     ///     The database goes away with the container.
     /// </summary>
@@ -199,38 +178,15 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
     {
         var database = $"AE_{Guid.NewGuid():N}";
         await using (var master = await fixture.CreateOpenConnectionAsync())
-            await ExecuteAsync(master, $"CREATE DATABASE [{database}];");
+            await EncryptedTable.ExecuteAsync(master, $"CREATE DATABASE [{database}];");
 
-        var wrappedKey = Convert.ToHexString(
-            provider.EncryptColumnEncryptionKey(keyPath, "RSA_OAEP", RandomNumberGenerator.GetBytes(32)));
-        await using var connection = await fixture.CreateOpenConnectionAsync(database);
-        await ExecuteAsync(connection, $"""
-            CREATE COLUMN MASTER KEY CMK WITH (KEY_STORE_PROVIDER_NAME = 'AZURE_KEY_VAULT', KEY_PATH = '{keyPath}');
-            """);
-        await ExecuteAsync(connection, $"""
-            CREATE COLUMN ENCRYPTION KEY CEK
-            WITH VALUES (COLUMN_MASTER_KEY = CMK, ALGORITHM = 'RSA_OAEP', ENCRYPTED_VALUE = 0x{wrappedKey});
-            """);
-        await ExecuteAsync(connection, """
-            CREATE TABLE dbo.Demo (
-                Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                SecretValue NVARCHAR(100) COLLATE Latin1_General_BIN2 ENCRYPTED WITH (
-                    COLUMN_ENCRYPTION_KEY = CEK,
-                    ENCRYPTION_TYPE = DETERMINISTIC,
-                    ALGORITHM = 'AEAD_AES_256_CBC_HMAC_SHA_256') NOT NULL);
-            """);
+        await using (var connection = await fixture.CreateOpenConnectionAsync(database))
+            await EncryptedTable.CreateAsync(connection, provider, keyPath);
 
         return new SqlConnectionStringBuilder(fixture.Container.GetConnectionString())
         {
             InitialCatalog = database,
             TrustServerCertificate = true
         }.ConnectionString;
-    }
-
-    private static async Task ExecuteAsync(SqlConnection connection, string sql)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        await command.ExecuteNonQueryAsync();
     }
 }
