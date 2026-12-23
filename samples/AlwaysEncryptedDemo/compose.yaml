@@ -1,0 +1,13 @@
+# Local SQL Server for the demo. The password is public: do not reuse it.
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Demo_password!1
+    ports:
+      - "127.0.0.1:14333:1433"
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1"
+      interval: 3s
+      retries: 40

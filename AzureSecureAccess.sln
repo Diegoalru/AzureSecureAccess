@@ -11,6 +11,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Configs", "Solutio
 		README.md = README.md
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{5D20AA90-6969-D8BD-9DCD-8634F4692FDA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlwaysEncryptedDemo", "samples\AlwaysEncryptedDemo\AlwaysEncryptedDemo.csproj", "{6F6A712A-DD54-4873-BF83-E020B200C6C5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -45,8 +49,23 @@ Global
 		{0DC98810-C41B-4598-B587-AD0848C4A99D}.Release|x64.Build.0 = Release|Any CPU
 		{0DC98810-C41B-4598-B587-AD0848C4A99D}.Release|x86.ActiveCfg = Release|Any CPU
 		{0DC98810-C41B-4598-B587-AD0848C4A99D}.Release|x86.Build.0 = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|x64.Build.0 = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Debug|x86.Build.0 = Debug|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|x64.ActiveCfg = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|x64.Build.0 = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|x86.ActiveCfg = Release|Any CPU
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{6F6A712A-DD54-4873-BF83-E020B200C6C5} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 	EndGlobalSection
 EndGlobal

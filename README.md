@@ -26,6 +26,18 @@ In an application with dependency injection, [`AddSecureSqlConnection`](#5-depen
 
 Upgrading from 1.x? See [what changed](#-upgrading-from-1x).
 
+### Try it
+
+With Docker and the .NET 10 SDK, and no Azure account, [the demo](https://github.com/Diegoalru/AzureSecureAccess/tree/master/samples/AlwaysEncryptedDemo) shows what your application reads and what SQL Server actually stores:
+
+```bash
+git clone https://github.com/Diegoalru/AzureSecureAccess.git
+cd AzureSecureAccess/samples/AlwaysEncryptedDemo
+docker compose up --wait
+dotnet run
+docker compose down
+```
+
 ---
 
 ## 🎯 When to use it

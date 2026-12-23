@@ -19,6 +19,7 @@
         <!-- Nuget -->
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageIcon>icon.png</PackageIcon>
 
         <!-- Ships IntelliSense docs. CS1591: self-explanatory members have none. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -52,6 +53,7 @@
         <None Include="..\README.md" Pack="true" PackagePath="\">
             <Link>README.md</Link>
         </None>
+        <None Include="..\icon.png" Pack="true" PackagePath="\" Link="icon.png" />
     </ItemGroup>
 
     <ItemGroup>
