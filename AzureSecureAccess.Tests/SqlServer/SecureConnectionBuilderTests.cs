@@ -5,6 +5,7 @@ using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
 using Azure;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace AzureSecureAccess.Tests.SqlServer;
@@ -166,6 +167,26 @@ public class SecureConnectionBuilderTests
         await using var connection = await builder.BuildAsync();
 
         Assert.Equal(KeyVaultConnectionString, connection.ConnectionString);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DirectConnectionString_WinsOverKeyVault_AndIsLogged(bool async)
+    {
+        var logger = new Mock<ILogger>();
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var reader = CreateReader();
+        var builder = CreateKeyVaultBuilder(reader).WithConnectionString("Server=direct;").WithLoggerFactory(loggerFactory.Object);
+
+        await using var connection = async ? await builder.BuildAsync() : builder.Build();
+
+        Assert.Equal("direct", connection.DataSource);
+        reader.VerifyNoOtherCalls();
+        logger.Verify(l => l.Log(LogLevel.Warning, It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("'sql'")), It.IsAny<Exception>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     private const string KeyVaultConnectionString = "Server=from-key-vault;Database=master;";

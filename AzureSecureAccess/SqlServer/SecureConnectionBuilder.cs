@@ -39,7 +39,7 @@ public class SecureConnectionBuilder
     }
 
     /// <summary>
-    ///     Sets the SQL connection string directly.
+    ///     Sets the SQL connection string directly. It takes precedence over one stored in Key Vault.
     /// </summary>
     public SecureConnectionBuilder WithConnectionString(string connectionString)
     {
@@ -106,7 +106,7 @@ public class SecureConnectionBuilder
                 "o una referencia a Key Vault (WithConnectionStringFromKeyVault).");
         }
 
-        if (_connectionStringSecretName is not null)
+        if (_connectionString is null)
         {
             logger.LogError("Se intentó usar Build() con Key Vault. Lanzando excepción para evitar Sync-over-Async.");
             throw new InvalidOperationException(
@@ -116,7 +116,7 @@ public class SecureConnectionBuilder
 
         AlwaysEncryptedProvider.RegisterKeyVaultProvider(_credential);
 
-        logger.LogInformation("Utilizando connection string proporcionada directamente.");
+        LogDirectConnectionString(logger);
         return new SqlConnection(_connectionString);
     }
 
@@ -145,7 +145,7 @@ public class SecureConnectionBuilder
 
         if (_connectionString is not null)
         {
-            logger.LogInformation("Utilizando connection string proporcionada directamente.");
+            LogDirectConnectionString(logger);
             return new SqlConnection(_connectionString);
         }
 
@@ -154,6 +154,13 @@ public class SecureConnectionBuilder
         return new SqlConnection(resolvedConnectionString);
     }
 
+    private void LogDirectConnectionString(ILogger logger)
+    {
+        logger.LogInformation("Utilizando connection string proporcionada directamente.");
+        if (_connectionStringSecretName is not null)
+            logger.LogWarning("Se ignora el secreto '{SecretName}' de Key Vault: la connection string directa tiene prioridad.",
+                _connectionStringSecretName);
+    }
 
     private async Task<string> ResolveConnectionStringFromKeyVaultAsync(CancellationToken cancellationToken)
     {

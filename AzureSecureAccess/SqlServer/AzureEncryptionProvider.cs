@@ -4,24 +4,58 @@ using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 
 namespace AzureSecureAccess.SqlServer;
 
+/// <summary>
+///     Registers the Azure Key Vault provider for Always Encrypted.
+/// </summary>
 public static class AlwaysEncryptedProvider
 {
-    private static int _isRegistered;
-    private static readonly ProxyCredential _proxy = new();
+    private static readonly Registration Current = new(credential =>
+        SqlConnection.RegisterColumnEncryptionKeyStoreProviders(
+            new Dictionary<string, SqlColumnEncryptionKeyStoreProvider>(1, StringComparer.OrdinalIgnoreCase)
+            {
+                { SqlColumnEncryptionAzureKeyVaultProvider.ProviderName, new SqlColumnEncryptionAzureKeyVaultProvider(credential) }
+            }));
 
-    public static void RegisterKeyVaultProvider(TokenCredential credential)
+    /// <summary>
+    ///     Registers the provider the first time; later calls only replace the credential.
+    /// </summary>
+    /// <remarks>
+    ///     The credential is shared by the whole process: the last one registered is used by every connection.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The application already registered its own column encryption providers, which SqlClient allows only once.
+    /// </exception>
+    public static void RegisterKeyVaultProvider(TokenCredential credential) => Current.Register(credential);
+
+    internal sealed class Registration(Action<TokenCredential> register)
     {
-        _proxy.Update(credential);
+        private readonly object _lock = new();
+        private readonly ProxyCredential _proxy = new();
+        private bool _isRegistered;
 
-        if (Interlocked.CompareExchange(ref _isRegistered, 1, 0) == 0)
+        internal void Register(TokenCredential credential)
         {
-            var azureKeyVaultProvider = new SqlColumnEncryptionAzureKeyVaultProvider(_proxy);
-            SqlConnection.RegisterColumnEncryptionKeyStoreProviders(
-                new Dictionary<string, SqlColumnEncryptionKeyStoreProvider>(1, StringComparer.OrdinalIgnoreCase)
+            ArgumentNullException.ThrowIfNull(credential);
+
+            lock (_lock)
+            {
+                _proxy.Update(credential);
+                if (_isRegistered)
+                    return;
+
+                try
                 {
-                    { SqlColumnEncryptionAzureKeyVaultProvider.ProviderName, azureKeyVaultProvider }
+                    register(_proxy);
                 }
-            );
+                catch (InvalidOperationException ex)
+                {
+                    throw new InvalidOperationException(
+                        "No se pudo registrar el proveedor de Azure Key Vault para Always Encrypted: la aplicación ya registró " +
+                        "sus propios proveedores y SqlClient solo permite hacerlo una vez.", ex);
+                }
+
+                _isRegistered = true;
+            }
         }
     }
 
