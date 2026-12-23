@@ -9,16 +9,10 @@ namespace AzureSecureAccess.Tests.Integration;
 [Collection("SqlServerIntegration")]
 public class KeyVaultSecretProviderTests
 {
-    [Fact]
+    [AzureFact]
     public async Task GetSecretValueAsync_Roundtrip()
     {
         var settings = IntegrationTestSettings.LoadFromEnvironment();
-        if (!settings.ShouldRun)
-            throw new Exception($"$XunitDynamicSkip${settings.SkipReason}");
-
-        if (string.IsNullOrWhiteSpace(settings.KeyVaultName))
-            throw new Exception("$XunitDynamicSkip$AZURE_KEYVAULT_NAME is required for Key Vault secret tests.");
-
         var credential = new ClientSecretCredential(
             settings.TenantId!,
             settings.ClientId!,
@@ -27,7 +21,7 @@ public class KeyVaultSecretProviderTests
         var secretName = $"test-secret-{Guid.NewGuid():N}";
         var secretValue = $"value-{Guid.NewGuid():N}";
 
-        var provider = new KeyVaultSecretProvider(settings.KeyVaultName, credential);
+        var provider = new KeyVaultSecretProvider(settings.KeyVaultName!, credential);
         var secretClient = new SecretClient(
             new Uri($"https://{settings.KeyVaultName}.vault.azure.net/"),
             credential);

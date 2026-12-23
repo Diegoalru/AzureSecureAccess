@@ -12,13 +12,10 @@ namespace AzureSecureAccess.Tests.Integration;
 public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixture)
     : IClassFixture<SqlServerTestcontainerFixture>
 {
-    [Fact]
+    [AzureFact]
     public async Task Roundtrip_EncryptedColumn_UsingAzureKeyVault()
     {
         var settings = IntegrationTestSettings.LoadFromEnvironment();
-        if (!settings.ShouldRun)
-            throw new Exception($"$XunitDynamicSkip${settings.SkipReason}");
-
         var credential = new ClientSecretCredential(
             settings.TenantId!,
             settings.ClientId!,

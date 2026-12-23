@@ -10,18 +10,12 @@ namespace AzureSecureAccess.Tests.Integration;
 [Collection("SqlServerIntegration")]
 public class KeyVaultCertificateProviderTests
 {
-    [Theory]
+    [AzureTheory]
     [InlineData("application/x-pkcs12")]
     [InlineData("application/x-pem-file")]
     public async Task GetCertificateAsync_DownloadsPrivateKey(string contentType)
     {
         var settings = IntegrationTestSettings.LoadFromEnvironment();
-        if (!settings.ShouldRun)
-            throw new Exception($"$XunitDynamicSkip${settings.SkipReason}");
-
-        if (string.IsNullOrWhiteSpace(settings.KeyVaultName))
-            throw new Exception("$XunitDynamicSkip$AZURE_KEYVAULT_NAME is required for Key Vault certificate tests.");
-
         var credential = new ClientSecretCredential(
             settings.TenantId!,
             settings.ClientId!,
@@ -34,7 +28,7 @@ public class KeyVaultCertificateProviderTests
             new Uri($"https://{settings.KeyVaultName}.vault.azure.net/"),
             credential);
 
-        var provider = new KeyVaultCertificateProvider(settings.KeyVaultName, credential);
+        var provider = new KeyVaultCertificateProvider(settings.KeyVaultName!, credential);
 
         try
         {

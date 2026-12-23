@@ -12,6 +12,15 @@ public sealed class IntegrationTestSettings
 
     public bool ShouldRun { get; private set; }
 
+    /// <summary>
+    ///     Returns null when the tests can run.
+    /// </summary>
+    public static string? GetSkipReason()
+    {
+        var settings = LoadFromEnvironment();
+        return settings.ShouldRun ? null : settings.SkipReason;
+    }
+
     public static IntegrationTestSettings LoadFromEnvironment()
     {
         var settings = new IntegrationTestSettings
@@ -49,12 +58,13 @@ public sealed class IntegrationTestSettings
         if (string.IsNullOrWhiteSpace(settings.TenantId) ||
             string.IsNullOrWhiteSpace(settings.ClientId) ||
             string.IsNullOrWhiteSpace(settings.ClientSecret) ||
-            string.IsNullOrWhiteSpace(settings.KeyId))
+            string.IsNullOrWhiteSpace(settings.KeyId) ||
+            string.IsNullOrWhiteSpace(settings.KeyVaultName))
         {
             settings.SkipReason =
                 "Integration test skipped. Set RUN_INTEGRATION_TESTS=true and provide " +
-                "AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_KEYVAULT_KEY_ID " +
-                "(or AZURE_KEYVAULT_NAME + AZURE_KEY_NAME + AZURE_KEY_VERSION).";
+                "AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_KEYVAULT_NAME and AZURE_KEYVAULT_KEY_ID " +
+                "(or AZURE_KEY_NAME + AZURE_KEY_VERSION).";
             settings.ShouldRun = false;
             return settings;
         }
