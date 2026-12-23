@@ -33,6 +33,7 @@ dotnet add package AzureSecureAccess
 Choose the authentication method that fits your scenario:
 
 ```csharp
+using Azure.Identity; // ManagedIdentityId
 using AzureSecureAccess.Authentication;
 
 // Client Secret (for service principals)
@@ -83,6 +84,9 @@ using AzureSecureAccess.Certificates;
 var localProvider = LocalCertificateProvider.FromFile("/path/to/cert.pfx");
 var cert = localProvider.GetCertificate();
 
+// Password-protected .pfx or .pem
+var protectedProvider = LocalCertificateProvider.FromFile("/path/to/cert.pfx", password);
+
 // From OS certificate store (by thumbprint)
 var storeProvider = LocalCertificateProvider.FromStore("ABC123THUMBPRINT");
 var cert = storeProvider.GetCertificate();
@@ -93,6 +97,8 @@ var certWithPrivateKey = await kvCertProvider.GetCertificateAsync("MyCertificate
 ```
 
 Notes:
+- `FromFile` detects PKCS#12, PEM and DER from the file content. An encrypted PEM opened without a password returns only the public certificate.
+- `FromStore` searches the current user's personal store.
 - PEM secrets (`application/x-pem-file`) load with their private key on every supported framework. If the certificate is not exportable, Key Vault omits the key and only the public certificate is returned.
 
 ### 4. SQL Server with Always Encrypted
@@ -100,7 +106,9 @@ Notes:
 #### Basic Usage
 
 ```csharp
+using AzureSecureAccess.Authentication;
 using AzureSecureAccess.SqlServer;
+using Microsoft.Data.SqlClient;
 
 var credential = new DefaultCredentialProvider();
 
@@ -116,6 +124,7 @@ await connection.OpenAsync();
 #### Advanced: Fluent Builder with Key Vault Secrets
 
 ```csharp
+using AzureSecureAccess.Authentication;
 using AzureSecureAccess.SqlServer;
 
 // Connection string stored directly
@@ -136,6 +145,12 @@ await connection.OpenAsync();
 ```
 
 > A new `SecureConnectionBuilder` starts with an empty cache. After rotating the secret, the old value may be used until the cache expires.
+
+Notes:
+- The connection string must contain `Column Encryption Setting=Enabled`, also when it is stored in Key Vault. The library does not add it.
+- If you set both sources, the direct connection string wins and a warning is logged.
+- The Always Encrypted credential is shared by the whole process: the last one registered is used by every connection.
+- SqlClient accepts custom column encryption providers only once. If your application registers its own, this library throws `InvalidOperationException`.
 
 ### 5. Dependency Injection
 
@@ -165,7 +180,9 @@ The library includes built-in resilience using **Polly** to handle transient err
     - `KeyVaultSecretNotFoundException`: When a secret does not exist (404).
     - `KeyVaultCertificateNotFoundException`: When a certificate does not exist (404).
     - `KeyVaultAccessDeniedException`: When permissions are missing (403).
+    - `KeyVaultAuthenticationException`: When no Azure token can be obtained (expired secret, no credential available).
     - `KeyVaultOperationException`: For other Azure-related failures.
+- **`IsFatal`**: Every exception above has it. It is `false` when the failure is transient and trying again later may work.
 
 ### 7. Observability and Diagnostics
 
@@ -259,15 +276,15 @@ Each namespace answers a specific question:
 
 ## 🧪 Testing
 
-### Unit Tests (default)
+### Unit Tests
 
 ```bash
-dotnet test -f net8.0
+dotnet test --filter "Category!=SqlServerIntegration"
 ```
 
 ### Integration Tests (Key Vault + Always Encrypted)
 
-Integration tests only run when `RUN_INTEGRATION_TESTS=true` is set.
+They need Docker, which runs SQL Server. Those that also need Azure are skipped unless `RUN_INTEGRATION_TESTS=true` is set.
 
 Required environment variables:
 
@@ -276,12 +293,11 @@ Required environment variables:
 - `AZURE_CLIENT_ID`
 - `AZURE_CLIENT_SECRET`
 - `AZURE_KEYVAULT_KEY_ID`
-- `AZURE_KEYVAULT_NAME` (required for Key Vault secret/certificate tests)
+- `AZURE_KEYVAULT_NAME`
 - `AZURE_TESTS_KEEP_DB=true` (optional, skips DB cleanup for debugging)
 
-Alternative if you prefer to pass Key Vault name + key:
+Instead of `AZURE_KEYVAULT_KEY_ID` you can set:
 
-- `AZURE_KEYVAULT_NAME`
 - `AZURE_KEY_NAME`
 - `AZURE_KEY_VERSION`
 
@@ -293,36 +309,21 @@ Provision a Key Vault + RSA key + app registration:
 Run integration tests:
 
 ```bash
-RUN_INTEGRATION_TESTS=true dotnet test -f net8.0
+RUN_INTEGRATION_TESTS=true dotnet test -f net10.0 --filter "Category=SqlServerIntegration"
 ```
+
+`./run-tests.sh` loads these variables from a `.env` file (see `.env.example`).
 
 ### Releasing
 
-GitHub Actions runs the unit tests on every push and pull request to `master`. To publish a version to NuGet.org, update
+GitHub Actions runs the unit tests, and those that only need SQL Server, on every push and pull request to `master`. To publish a version to NuGet.org, update
 `Version` and `AssemblyVersion` in the project file, merge to `master`, and push a tag with the same number:
 
 ```bash
-git tag 1.3.0
-git push origin 1.3.0
+git tag 1.4.0
+git push origin 1.4.0
 ```
-
-### Azure Pipelines Variable Group
-
-The pipeline expects a variable group named `AzureSecureAccess-Integration`.
-Create it in Azure DevOps and add these variables:
-
-- `AZURE_TENANT_ID`
-- `AZURE_CLIENT_ID`
-- `AZURE_CLIENT_SECRET`
-- `AZURE_KEYVAULT_KEY_ID`
-- `AZURE_KEYVAULT_NAME`
-- `AZURE_TESTS_KEEP_DB` (optional)
-
-Integration tests are off by default. To run them in the pipeline, set `RUN_INTEGRATION_TESTS` to `'true'` in
-`azure-pipelines.yml`; the value there overrides one set in the variable group.
-
-If you want a different group name, update `azure-pipelines.yml`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Diegoalru/AzureSecureAccess/blob/master/LICENSE)

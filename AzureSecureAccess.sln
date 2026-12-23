@@ -7,7 +7,8 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Configs", "Solution Configs", "{8941F864-F6ED-4D87-B2D0-213463FC278D}"
 	ProjectSection(SolutionItems) = preProject
 		run-tests.sh = run-tests.sh
-		.env = .env
+		.env.example = .env.example
+		README.md = README.md
 	EndProjectSection
 EndProject
 Global
