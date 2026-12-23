@@ -63,7 +63,7 @@ public class SecureConnectionBuilder
     /// </summary>
     /// <remarks>
     ///     The cache belongs to this builder: keep and reuse the same instance across
-    ///     <see cref="BuildAsync" /> calls to benefit from it. Changing the credential, vault, cache
+    ///     <see cref="BuildAsync()" /> calls to benefit from it. Changing the credential, vault, cache
     ///     or logging configuration discards the cached value.
     /// </remarks>
     public SecureConnectionBuilder WithCaching(TimeSpan? cacheDuration = null)
@@ -89,7 +89,7 @@ public class SecureConnectionBuilder
     /// </summary>
     /// <remarks>
     ///     This method will throw an <see cref="InvalidOperationException" /> if Key Vault resolution is required.
-    ///     Use <see cref="BuildAsync" /> instead for Key Vault scenarios to avoid deadlocks.
+    ///     Use <see cref="BuildAsync()" /> instead for Key Vault scenarios to avoid deadlocks.
     /// </remarks>
     [Obsolete("Use BuildAsync instead when using WithConnectionStringFromKeyVault to avoid deadlocks (Sync-over-Async).")]
     public SqlConnection Build()
@@ -124,7 +124,10 @@ public class SecureConnectionBuilder
     /// <summary>
     ///     Asynchronous version of <see cref="Build" /> that supports resolving secrets from Key Vault.
     /// </summary>
-    public async Task<SqlConnection> BuildAsync()
+    public Task<SqlConnection> BuildAsync() => BuildAsync(CancellationToken.None);
+
+    /// <inheritdoc cref="BuildAsync()" />
+    public async Task<SqlConnection> BuildAsync(CancellationToken cancellationToken)
     {
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
         logger.LogDebug("Iniciando construcción asíncrona de SqlConnection.");
@@ -147,13 +150,13 @@ public class SecureConnectionBuilder
             return new SqlConnection(_connectionString);
         }
 
-        var resolvedConnectionString = await ResolveConnectionStringFromKeyVaultAsync();
+        var resolvedConnectionString = await ResolveConnectionStringFromKeyVaultAsync(cancellationToken);
         logger.LogInformation("SqlConnection construida con éxito tras resolver secreto (asíncrono).");
         return new SqlConnection(resolvedConnectionString);
     }
 
 
-    private async Task<string> ResolveConnectionStringFromKeyVaultAsync()
+    private async Task<string> ResolveConnectionStringFromKeyVaultAsync(CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(_keyVaultName);
         ArgumentException.ThrowIfNullOrWhiteSpace(_connectionStringSecretName);
@@ -163,7 +166,7 @@ public class SecureConnectionBuilder
             _keyVaultName, _connectionStringSecretName);
 
         var provider = GetSecretReader(_keyVaultName, _credential!);
-        return await provider.GetSecretValueAsync(_connectionStringSecretName);
+        return await provider.ReadAsync(_connectionStringSecretName, null, cancellationToken);
     }
 
     private ISecretReader GetSecretReader(string keyVaultName, TokenCredential credential)

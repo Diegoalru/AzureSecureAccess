@@ -65,15 +65,21 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     /// <summary>
     ///     Gets a certificate by name. Downloads the full certificate with a private key.
     /// </summary>
-    public async Task<X509Certificate2> GetCertificateAsync(string identifier)
-    {
-        return await DownloadCertificateWithPrivateKeyAsync(identifier);
-    }
+    public Task<X509Certificate2> GetCertificateAsync(string identifier)
+        => DownloadCertificateWithPrivateKeyAsync(identifier, CancellationToken.None);
+
+    /// <inheritdoc cref="GetCertificateAsync(string)" />
+    public Task<X509Certificate2> GetCertificateAsync(string identifier, CancellationToken cancellationToken)
+        => DownloadCertificateWithPrivateKeyAsync(identifier, cancellationToken);
 
     /// <summary>
     ///     Gets certificate metadata (public key only) from Key Vault.
     /// </summary>
-    public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName)
+    public Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName)
+        => GetCertificateMetadataAsync(certificateName, CancellationToken.None);
+
+    /// <inheritdoc cref="GetCertificateMetadataAsync(string)" />
+    public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName, CancellationToken cancellationToken)
     {
         _logger.LogDebug("Iniciando recuperación de metadatos del certificado '{CertificateName}' desde '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
@@ -84,7 +90,11 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 var response = await _certificateClient.GetCertificateAsync(certificateName, ct);
                 _logger.LogInformation("Metadatos del certificado '{CertificateName}' recuperados con éxito.", certificateName);
                 return response.Value;
-            });
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (RequestFailedException ex)
         {
@@ -103,7 +113,11 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     /// <summary>
     ///     Downloads the full certificate (with a private key) from Key Vault.
     /// </summary>
-    public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName)
+    public Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName)
+        => DownloadCertificateWithPrivateKeyAsync(certificateName, CancellationToken.None);
+
+    /// <inheritdoc cref="DownloadCertificateWithPrivateKeyAsync(string)" />
+    public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName, CancellationToken cancellationToken)
     {
         _logger.LogDebug("Iniciando descarga del certificado con clave privada '{CertificateName}' desde '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
@@ -150,7 +164,11 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 throw new InvalidOperationException(
                     $"Tipo de contenido no soportado: '{secretValue.Properties.ContentType}'. " +
                     "Se esperaba 'application/x-pkcs12' o 'application/x-pem-file'.");
-            });
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (RequestFailedException ex)
         {

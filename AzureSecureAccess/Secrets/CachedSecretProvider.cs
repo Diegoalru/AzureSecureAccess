@@ -46,17 +46,29 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public async Task<string> GetSecretValueAsync(string secretName)
+    public Task<string> GetSecretValueAsync(string secretName)
+        => GetSecretValueAsync(secretName, CancellationToken.None);
+
+    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
+        => GetOrFetchAsync($"secret:{secretName}", secretName, null, cancellationToken);
+
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
+
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
+        => GetOrFetchAsync($"secret:{secretName}:{secretVersion}", secretName, secretVersion, cancellationToken);
+
+    private async Task<string> GetOrFetchAsync(string cacheKey, string secretName, string? secretVersion, CancellationToken cancellationToken)
     {
-        var cacheKey = $"secret:{secretName}";
-        
+        var versionLabel = secretVersion ?? "actual";
+
         if (_cache.TryGetValue(cacheKey, out string? cachedValue))
         {
-            _logger.LogDebug("Cache HIT para el secreto '{SecretName}'.", secretName);
+            _logger.LogDebug("Cache HIT para el secreto '{SecretName}' (versión: {SecretVersion}).", secretName, versionLabel);
             return cachedValue!;
         }
 
-        await _semaphore.WaitAsync();
+        await _semaphore.WaitAsync(cancellationToken);
         try
         {
             if (_cache.TryGetValue(cacheKey, out cachedValue))
@@ -64,50 +76,21 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                 return cachedValue!;
             }
 
-            _logger.LogInformation("Cache MISS para el secreto '{SecretName}'. Recuperando de la fuente.", secretName);
-            
-            var value = await _inner.GetSecretValueAsync(secretName);
-            if (value == null) throw new InvalidOperationException($"El secreto '{secretName}' retornó null.");
+            _logger.LogInformation("Cache MISS para el secreto '{SecretName}' (versión: {SecretVersion}). Recuperando de la fuente.",
+                secretName, versionLabel);
 
-            _cache.Set(cacheKey, value, _cacheDuration);
-            _logger.LogDebug("Secreto '{SecretName}' guardado en caché por {Duration}.", secretName, _cacheDuration);
-            
-            return value;
-        }
-        finally
-        {
-            _semaphore.Release();
-        }
-    }
-
-    public async Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
-    {
-        var cacheKey = $"secret:{secretName}:{secretVersion}";
-
-        if (_cache.TryGetValue(cacheKey, out string? cachedValue))
-        {
-            _logger.LogDebug("Cache HIT para el secreto '{SecretName}' versión '{SecretVersion}'.", secretName, secretVersion);
-            return cachedValue!;
-        }
-
-        await _semaphore.WaitAsync();
-        try
-        {
-            if (_cache.TryGetValue(cacheKey, out cachedValue))
+            var value = await _inner.ReadAsync(secretName, secretVersion, cancellationToken);
+            if (value == null)
             {
-                return cachedValue!;
+                throw new InvalidOperationException(secretVersion is null
+                    ? $"El secreto '{secretName}' retornó null."
+                    : $"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
             }
 
-            _logger.LogInformation("Cache MISS para el secreto '{SecretName}' versión '{SecretVersion}'. Recuperando de la fuente.", 
-                secretName, secretVersion);
-            
-            var value = await _inner.GetSecretVersionValueAsync(secretName, secretVersion);
-            if (value == null) throw new InvalidOperationException($"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
-
             _cache.Set(cacheKey, value, _cacheDuration);
-            _logger.LogDebug("Secreto '{SecretName}' versión '{SecretVersion}' guardado en caché por {Duration}.", 
-                secretName, secretVersion, _cacheDuration);
-            
+            _logger.LogDebug("Secreto '{SecretName}' (versión: {SecretVersion}) guardado en caché por {Duration}.",
+                secretName, versionLabel, _cacheDuration);
+
             return value;
         }
         finally

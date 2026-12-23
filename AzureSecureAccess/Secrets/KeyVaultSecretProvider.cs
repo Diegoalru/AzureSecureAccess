@@ -48,183 +48,106 @@ public class KeyVaultSecretProvider : ISecretManager
 
     #region Secret Operations
 
-    public async Task<string> GetSecretValueAsync(string secretName)
-    {
-        _logger.LogDebug("Iniciando recuperación del secreto '{SecretName}' desde '{VaultUri}'.", 
-            secretName, _secretClient.VaultUri);
-        try
-        {
-            return await _resiliencePipeline.ExecuteAsync(async ct =>
-            {
-                var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
-                _logger.LogInformation("Secreto '{SecretName}' recuperado con éxito desde '{VaultUri}'.", 
-                    secretName, _secretClient.VaultUri);
-                return secret.Value.Value;
-            });
-        }
-        catch (RequestFailedException ex)
-        {
-            var requestId = ex.Data["RequestId"]?.ToString();
-            if (string.IsNullOrEmpty(requestId))
-            {
-                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
-            }
-            var correlationId = requestId ?? "N/A";
+    public Task<string> GetSecretValueAsync(string secretName)
+        => GetSecretValueAsync(secretName, CancellationToken.None);
 
-            _logger.LogError(ex, 
-                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
-                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
-        }
-        catch (Exception ex) when (ex is not KeyVaultException)
+    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
+        => ExecuteAsync("obtener", secretName, null, async ct =>
         {
-            _logger.LogCritical(ex, "Error inesperado al obtener el secreto '{SecretName}' desde '{VaultUri}'.", 
-                secretName, _secretClient.VaultUri);
-            throw new InvalidOperationException($"Error inesperado al obtener el secreto '{secretName}'.", ex);
-        }
-    }
+            var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
+            return secret.Value.Value;
+        }, cancellationToken);
 
-    public async Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
-    {
-        _logger.LogDebug("Iniciando recuperación de la versión '{SecretVersion}' del secreto '{SecretName}' desde '{VaultUri}'.", 
-            secretVersion, secretName, _secretClient.VaultUri);
-        try
-        {
-            return await _resiliencePipeline.ExecuteAsync(async ct =>
-            {
-                var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
-                _logger.LogInformation("Versión '{SecretVersion}' del secreto '{SecretName}' recuperada con éxito desde '{VaultUri}'.", 
-                    secretVersion, secretName, _secretClient.VaultUri);
-                return secret.Value.Value;
-            });
-        }
-        catch (RequestFailedException ex)
-        {
-            var requestId = ex.Data["RequestId"]?.ToString();
-            if (string.IsNullOrEmpty(requestId))
-            {
-                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
-            }
-            var correlationId = requestId ?? "N/A";
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
 
-            _logger.LogError(ex, 
-                "Fallo en Azure Key Vault al acceder a la versión '{SecretVersion}' del secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
-                secretVersion, secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
-        }
-        catch (Exception ex) when (ex is not KeyVaultException)
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
+        => ExecuteAsync("obtener", secretName, secretVersion, async ct =>
         {
-            _logger.LogCritical(ex, "Error inesperado al obtener la versión '{SecretVersion}' del secreto '{SecretName}' desde '{VaultUri}'.", 
-                secretVersion, secretName, _secretClient.VaultUri);
-            throw new InvalidOperationException(
-                $"Error inesperado al obtener la versión '{secretVersion}' del secreto '{secretName}'.", ex);
-        }
-    }
+            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
+            return secret.Value.Value;
+        }, cancellationToken);
 
-    public async Task SetSecretValueAsync(string secretName, string secretValue)
-    {
-        _logger.LogDebug("Iniciando guardado del secreto '{SecretName}' en '{VaultUri}'.", 
-            secretName, _secretClient.VaultUri);
-        try
-        {
-            await _resiliencePipeline.ExecuteAsync(async ct =>
-            {
-                await _secretClient.SetSecretAsync(secretName, secretValue, ct);
-                _logger.LogInformation("Secreto '{SecretName}' guardado con éxito en '{VaultUri}'.", 
-                    secretName, _secretClient.VaultUri);
-            });
-        }
-        catch (RequestFailedException ex)
-        {
-            var requestId = ex.Data["RequestId"]?.ToString();
-            if (string.IsNullOrEmpty(requestId))
-            {
-                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
-            }
-            var correlationId = requestId ?? "N/A";
+    public Task SetSecretValueAsync(string secretName, string secretValue)
+        => SetSecretValueAsync(secretName, secretValue, CancellationToken.None);
 
-            _logger.LogError(ex, 
-                "Fallo en Azure Key Vault al guardar el secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
-                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
-        }
-        catch (Exception ex) when (ex is not KeyVaultException)
+    public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken)
+        => ExecuteAsync("guardar", secretName, null, async ct =>
         {
-            _logger.LogCritical(ex, "Error inesperado al guardar el secreto '{SecretName}' en '{VaultUri}'.", 
-                secretName, _secretClient.VaultUri);
-            throw new InvalidOperationException($"Error inesperado al guardar el secreto '{secretName}'.", ex);
-        }
-    }
+            await _secretClient.SetSecretAsync(secretName, secretValue, ct);
+            return true;
+        }, cancellationToken);
 
-    public async Task DeleteSecretAsync(string secretName)
-    {
-        _logger.LogWarning("Iniciando eliminación del secreto '{SecretName}' en '{VaultUri}'.", 
-            secretName, _secretClient.VaultUri);
-        try
-        {
-            await _resiliencePipeline.ExecuteAsync(async ct =>
-            {
-                await _secretClient.StartDeleteSecretAsync(secretName, ct);
-                _logger.LogInformation("Operación de eliminación iniciada para el secreto '{SecretName}' en '{VaultUri}'.", 
-                    secretName, _secretClient.VaultUri);
-            });
-        }
-        catch (RequestFailedException ex)
-        {
-            var requestId = ex.Data["RequestId"]?.ToString();
-            if (string.IsNullOrEmpty(requestId))
-            {
-                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
-            }
-            var correlationId = requestId ?? "N/A";
+    public Task DeleteSecretAsync(string secretName)
+        => DeleteSecretAsync(secretName, CancellationToken.None);
 
-            _logger.LogError(ex, 
-                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
-                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
-        }
-        catch (Exception ex) when (ex is not KeyVaultException)
+    /// <summary>
+    ///     Starts deleting a secret. It does not wait for Key Vault to finish the operation.
+    /// </summary>
+    public Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken)
+        => ExecuteAsync("eliminar", secretName, null, async ct =>
         {
-            _logger.LogCritical(ex, "Error inesperado al eliminar el secreto '{SecretName}' en '{VaultUri}'.", 
-                secretName, _secretClient.VaultUri);
-            throw new InvalidOperationException($"Error inesperado al eliminar el secreto '{secretName}'.", ex);
-        }
-    }
+            await _secretClient.StartDeleteSecretAsync(secretName, ct);
+            return true;
+        }, cancellationToken, LogLevel.Warning);
 
-    public async Task PurgeSecretAsync(string secretName)
-    {
-        _logger.LogWarning("Iniciando purga definitiva del secreto '{SecretName}' en '{VaultUri}'.", 
-            secretName, _secretClient.VaultUri);
-        try
-        {
-            await _resiliencePipeline.ExecuteAsync(async ct =>
-            {
-                await _secretClient.PurgeDeletedSecretAsync(secretName, ct);
-                _logger.LogInformation("Secreto '{SecretName}' purgado con éxito de '{VaultUri}'.", 
-                    secretName, _secretClient.VaultUri);
-            });
-        }
-        catch (RequestFailedException ex)
-        {
-            var requestId = ex.Data["RequestId"]?.ToString();
-            if (string.IsNullOrEmpty(requestId))
-            {
-                ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
-            }
-            var correlationId = requestId ?? "N/A";
+    public Task PurgeSecretAsync(string secretName)
+        => PurgeSecretAsync(secretName, CancellationToken.None);
 
-            _logger.LogError(ex, 
-                "Fallo en Azure Key Vault al acceder al secreto '{SecretName}' en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.", 
-                secretName, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", correlationId);
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
-        }
-        catch (Exception ex) when (ex is not KeyVaultException)
+    public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken)
+        => ExecuteAsync("purgar", secretName, null, async ct =>
         {
-            _logger.LogCritical(ex, "Error inesperado al purgar el secreto '{SecretName}' de '{VaultUri}'.", 
-                secretName, _secretClient.VaultUri);
-            throw new InvalidOperationException($"Error inesperado al purgar el secreto '{secretName}'.", ex);
-        }
-    }
+            await _secretClient.PurgeDeletedSecretAsync(secretName, ct);
+            return true;
+        }, cancellationToken, LogLevel.Warning);
 
     #endregion
+
+    /// <summary>
+    ///     Runs a Key Vault call through the resilience pipeline with uniform logging and error mapping.
+    ///     Cancellation requested by the caller is propagated untouched.
+    /// </summary>
+    private async Task<T> ExecuteAsync<T>(string operation, string secretName, string? secretVersion,
+        Func<CancellationToken, ValueTask<T>> action, CancellationToken cancellationToken,
+        LogLevel startLevel = LogLevel.Debug)
+    {
+        var versionLabel = secretVersion ?? "actual";
+        _logger.Log(startLevel, "Iniciando operación '{Operation}' del secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'.",
+            operation, secretName, versionLabel, _secretClient.VaultUri);
+        try
+        {
+            var result = await _resiliencePipeline.ExecuteAsync(action, cancellationToken);
+            _logger.LogInformation("Operación '{Operation}' del secreto '{SecretName}' (versión: {SecretVersion}) completada con éxito en '{VaultUri}'.",
+                operation, secretName, versionLabel, _secretClient.VaultUri);
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (RequestFailedException ex)
+        {
+            _logger.LogError(ex,
+                "Fallo en Azure Key Vault al {Operation} el secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.",
+                operation, secretName, versionLabel, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", GetRequestId(ex));
+            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (Exception ex) when (ex is not KeyVaultException)
+        {
+            _logger.LogCritical(ex, "Error inesperado al {Operation} el secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'.",
+                operation, secretName, versionLabel, _secretClient.VaultUri);
+            throw new InvalidOperationException(secretVersion is null
+                ? $"Error inesperado al {operation} el secreto '{secretName}'."
+                : $"Error inesperado al {operation} la versión '{secretVersion}' del secreto '{secretName}'.", ex);
+        }
+    }
+
+    private static string GetRequestId(RequestFailedException ex)
+    {
+        var requestId = ex.Data["RequestId"]?.ToString();
+        if (string.IsNullOrEmpty(requestId))
+            ex.GetRawResponse()?.Headers.TryGetValue("x-ms-request-id", out requestId);
+
+        return requestId ?? "N/A";
+    }
 }
