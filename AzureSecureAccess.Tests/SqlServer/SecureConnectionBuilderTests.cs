@@ -185,7 +185,7 @@ public class SecureConnectionBuilderTests
         Assert.Equal("direct", connection.DataSource);
         reader.VerifyNoOtherCalls();
         logger.Verify(l => l.Log(LogLevel.Warning, It.IsAny<EventId>(),
-            It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("'sql'")), It.IsAny<Exception>(),
+            It.Is<It.IsAnyType>((v, _) => v!.ToString()!.Contains("'sql'")), It.IsAny<Exception>(),
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 

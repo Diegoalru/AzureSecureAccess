@@ -38,7 +38,7 @@ public class ObservabilityTests
             x => x.Log(
                 LogLevel.Information,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains(secretName)),
+                It.Is<It.IsAnyType>((v, t) => v!.ToString()!.Contains(secretName)),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
@@ -48,7 +48,7 @@ public class ObservabilityTests
             x => x.Log(
                 It.IsAny<LogLevel>(),
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains(secretValue)),
+                It.Is<It.IsAnyType>((v, t) => v!.ToString()!.Contains(secretValue)),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Never);
@@ -77,7 +77,7 @@ public class ObservabilityTests
             x => x.Log(
                 LogLevel.Information,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("MISS")),
+                It.Is<It.IsAnyType>((v, t) => v!.ToString()!.Contains("MISS")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
@@ -87,7 +87,7 @@ public class ObservabilityTests
             x => x.Log(
                 LogLevel.Debug,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("HIT")),
+                It.Is<It.IsAnyType>((v, t) => v!.ToString()!.Contains("HIT")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);

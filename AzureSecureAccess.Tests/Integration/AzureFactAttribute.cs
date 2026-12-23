@@ -1,15 +1,21 @@
+using System.Runtime.CompilerServices;
+
 namespace AzureSecureAccess.Tests.Integration;
 
 /// <summary>
-///     Skips the test unless the Azure settings are present. xunit 2 can only skip before the test starts.
+///     Skips the test unless the Azure settings are present.
 /// </summary>
 public sealed class AzureFactAttribute : FactAttribute
 {
-    public AzureFactAttribute() => Skip = IntegrationTestSettings.GetSkipReason();
+    public AzureFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+        => Skip = IntegrationTestSettings.GetSkipReason();
 }
 
 /// <inheritdoc cref="AzureFactAttribute" />
 public sealed class AzureTheoryAttribute : TheoryAttribute
 {
-    public AzureTheoryAttribute() => Skip = IntegrationTestSettings.GetSkipReason();
+    public AzureTheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+        => Skip = IntegrationTestSettings.GetSkipReason();
 }
