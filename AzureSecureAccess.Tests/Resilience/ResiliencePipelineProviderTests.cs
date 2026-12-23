@@ -9,6 +9,7 @@ public class ResiliencePipelineProviderTests
     #region IsTransient
 
     [Theory]
+    [InlineData(0, true)]
     [InlineData(408, true)]
     [InlineData(429, true)]
     [InlineData(500, true)]

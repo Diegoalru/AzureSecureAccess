@@ -35,14 +35,14 @@ public class KeyVaultCertificateProvider : ICertificateProvider
 
     public KeyVaultCertificateProvider(Uri vaultUri, TokenCredential credential,
         ResiliencePipeline resiliencePipeline)
-        : this(new CertificateClient(vaultUri, credential), new SecretClient(vaultUri, credential),
-            resiliencePipeline, NullLogger<KeyVaultCertificateProvider>.Instance)
+        : this(vaultUri, credential, resiliencePipeline, NullLogger<KeyVaultCertificateProvider>.Instance)
     {
     }
 
     public KeyVaultCertificateProvider(Uri vaultUri, TokenCredential credential,
         ResiliencePipeline resiliencePipeline, ILogger<KeyVaultCertificateProvider> logger)
-        : this(new CertificateClient(vaultUri, credential), new SecretClient(vaultUri, credential),
+        : this(new CertificateClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new CertificateClientOptions())),
+            new SecretClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new SecretClientOptions())),
             resiliencePipeline, logger)
     {
     }

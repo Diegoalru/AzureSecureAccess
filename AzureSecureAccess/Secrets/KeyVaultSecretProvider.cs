@@ -15,8 +15,11 @@ public class KeyVaultSecretProvider : ISecretManager
     private readonly ResiliencePipeline _resiliencePipeline;
     private readonly ILogger<KeyVaultSecretProvider> _logger;
 
+    /// <summary>
+    ///     Uses your own client. Retries are governed by the client's <c>Retry</c> options.
+    /// </summary>
     public KeyVaultSecretProvider(SecretClient secretClient)
-        : this(secretClient, ResiliencePipelineProvider.GetKeyVaultPipeline(), NullLogger<KeyVaultSecretProvider>.Instance)
+        : this(secretClient, ResiliencePipeline.Empty, NullLogger<KeyVaultSecretProvider>.Instance)
     {
     }
 
@@ -33,15 +36,21 @@ public class KeyVaultSecretProvider : ISecretManager
     }
 
     public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential)
-        : this(new SecretClient(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential), 
-               ResiliencePipelineProvider.GetKeyVaultPipeline(), 
-               NullLogger<KeyVaultSecretProvider>.Instance)
+        : this(keyVaultName, credential, NullLogger<KeyVaultSecretProvider>.Instance)
     {
     }
 
     public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential, ILogger<KeyVaultSecretProvider> logger)
-        : this(new SecretClient(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential), 
-               ResiliencePipelineProvider.GetKeyVaultPipeline(), 
+        : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, logger)
+    {
+    }
+
+    /// <summary>
+    ///     Uses the full vault address, e.g. for sovereign clouds.
+    /// </summary>
+    public KeyVaultSecretProvider(Uri vaultUri, TokenCredential credential, ILogger<KeyVaultSecretProvider> logger)
+        : this(new SecretClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new SecretClientOptions())),
+               ResiliencePipelineProvider.GetKeyVaultPipeline(),
                logger)
     {
     }
