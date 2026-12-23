@@ -1,20 +1,57 @@
 ﻿# Azure Secure Access
 
-A modern .NET library for secure access to Azure Key Vault secrets, certificates, and encryption. Simplifies connecting
-to SQL Server databases using **Always Encrypted** with Azure Key Vault as the key store.
+Connect to SQL Server with **Always Encrypted** from .NET, keeping the connection string and the column master key
+in **Azure Key Vault**.
+
+The official SDKs cover each piece separately: identity, secrets, certificates and the Always Encrypted key store. This
+library joins them, so one application can go from an Azure identity to an open, encrypted connection:
+
+```csharp
+using AzureSecureAccess.Authentication;
+using AzureSecureAccess.SqlServer;
+
+// Keep the builder (e.g. as a singleton): it holds the cached connection string.
+var builder = new SecureConnectionBuilder()
+    .WithCredential(new DefaultCredentialProvider())
+    .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
+    .WithCaching();
+
+await using var connection = await builder.BuildAsync();
+await connection.OpenAsync();
+// Encrypted columns are decrypted transparently. The column master key never leaves Key Vault.
+```
+
+The stored connection string must contain `Column Encryption Setting=Enabled`.
+
+---
+
+## 🎯 When to use it
+
+It fits when:
+
+- Your SQL Server connection string holds a password or any other value you do not want in configuration files.
+- You use Always Encrypted with the column master key in Key Vault.
+- The same application also needs secrets or certificates from that vault.
+
+The official packages are enough when:
+
+- You only need secrets in your configuration: use `Azure.Extensions.AspNetCore.Configuration.Secrets`.
+- You only need Key Vault clients in dependency injection: use `Microsoft.Extensions.Azure`.
+- You connect to Azure SQL with a managed identity and without Always Encrypted: there is no secret to store.
 
 ---
 
 ## ✨ Features
 
-- **Secrets Management**: Retrieve and cache secrets from Azure Key Vault
-- **Flexible Authentication**: Client Secret, Certificate, Managed Identity, or DefaultAzureCredential
-- **SQL Server Always Encrypted**: First-class support with fluent builder API
-- **Certificate Providers**: Load X509 certificates from file, OS store, or Key Vault
-- **Performance**: Built-in caching to reduce API calls and latency
-- **Clean Architecture**: Domain-driven namespaces for intuitive discovery
-- **Resilience**: Built-in retry policies for Azure services using Polly
-- **Observability**: Structured logging with `ILogger<T>` across all providers (no secret values exposed)
+- **SQL Server Always Encrypted**: Fluent builder that resolves the connection string and registers the Key Vault key store
+- **Secrets**: Read, write and cache Key Vault secrets
+- **Certificates**: Load X509 certificates with their private key from Key Vault, a file or the OS store
+- **Authentication**: Client secret, certificate, managed identity or `DefaultAzureCredential`
+- **Dependency injection**: `AddAzureSecureAccess` registers the secret and certificate providers
+- **Resilience**: A single Polly retry layer that honors `Retry-After`, with specific exceptions
+- **Observability**: Structured logging with `ILogger<T>`, never including secret values
+
+Supports .NET 8, 9, 10 and 11.
 
 ---
 
