@@ -113,10 +113,16 @@ public class ResiliencePipelineProviderTests
 
     [Fact]
     public void KeyVaultException_IsFatal_DefaultsToTrue()
-    {
-        var ex = new KeyVaultOperationException("test", new RequestFailedException(500, "error"));
-        Assert.True(ex.IsFatal);
-    }
+        => Assert.True(new KeyVaultException("test").IsFatal);
+
+    [Theory]
+    [InlineData(503, false)]
+    [InlineData(429, false)]
+    [InlineData(0, false)]
+    [InlineData(401, true)]
+    [InlineData(409, true)]
+    public void KeyVaultOperationException_IsFatal_UnlessTransient(int status, bool expected)
+        => Assert.Equal(expected, new KeyVaultOperationException("test", new RequestFailedException(status, "error")).IsFatal);
 
     [Fact]
     public void KeyVaultSecretNotFoundException_ContainsSecretNameInMessage()

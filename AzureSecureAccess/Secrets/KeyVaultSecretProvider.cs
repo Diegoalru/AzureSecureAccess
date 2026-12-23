@@ -1,5 +1,6 @@
 ﻿using Azure;
 using Azure.Core;
+using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using AzureSecureAccess.Exceptions;
 using AzureSecureAccess.Resilience;
@@ -140,6 +141,13 @@ public class KeyVaultSecretProvider : ISecretManager
                 "Fallo en Azure Key Vault al {Operation} el secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.",
                 operation, secretName, versionLabel, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", GetRequestId(ex));
             throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+        }
+        catch (AuthenticationFailedException ex)
+        {
+            _logger.LogError(ex, "No se pudo autenticar en Azure al {Operation} el secreto '{SecretName}' en '{VaultUri}'.",
+                operation, secretName, _secretClient.VaultUri);
+            throw new KeyVaultAuthenticationException(
+                $"No se pudo autenticar en Azure al {operation} el secreto '{secretName}'.", ex);
         }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
