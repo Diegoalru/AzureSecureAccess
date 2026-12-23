@@ -22,6 +22,13 @@ var connections = app.Services.GetRequiredKeyedService<ISecureSqlConnectionFacto
 Console.WriteLine(await connections.DiagnoseAsync());
 ```
 
+To watch it from outside, e.g. a load balancer, add a health check:
+
+```csharp
+builder.Services.AddHealthChecks().AddSecureDbContextCheck<ShopContext>();
+app.MapHealthChecks("/health");
+```
+
 With a factory, a pool or a connection you already registered:
 
 ```csharp

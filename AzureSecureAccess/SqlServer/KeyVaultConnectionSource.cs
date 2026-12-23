@@ -1,3 +1,4 @@
+using AzureSecureAccess.Observability;
 using AzureSecureAccess.Secrets;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
@@ -42,7 +43,16 @@ internal sealed class KeyVaultConnectionSource(
             logger.LogWarning("SQL Server rejected the cached login. Trying again with the current value of secret '{SecretName}'.",
                 secretName);
             Configure(connection, current);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var succeeded = false;
+            try
+            {
+                await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                succeeded = true;
+            }
+            finally
+            {
+                Metrics.RecordLoginRetry(succeeded);
+            }
         }
     }
 

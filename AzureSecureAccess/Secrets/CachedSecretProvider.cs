@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using AzureSecureAccess.Observability;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -103,6 +104,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
 
         if (TryGetCached(cacheKey, rejectedValue, out var cachedValue))
         {
+            Metrics.RecordCacheRead(isHit: true);
             _logger.LogDebug("Cache HIT for secret '{SecretName}' (version: {SecretVersion}).", secretName, versionLabel);
             return cachedValue;
         }
@@ -113,9 +115,11 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         {
             if (TryGetCached(cacheKey, rejectedValue, out cachedValue))
             {
+                Metrics.RecordCacheRead(isHit: true);
                 return cachedValue;
             }
 
+            Metrics.RecordCacheRead(isHit: false);
             _logger.LogInformation("Cache MISS for secret '{SecretName}' (version: {SecretVersion}). Reading it from the source.",
                 secretName, versionLabel);
 

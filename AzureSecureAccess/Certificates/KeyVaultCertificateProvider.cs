@@ -5,6 +5,7 @@ using Azure.Identity;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Secrets;
 using AzureSecureAccess.Exceptions;
+using AzureSecureAccess.Observability;
 using AzureSecureAccess.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,12 +75,12 @@ public class KeyVaultCertificateProvider : ICertificateProvider
             certificateName, _certificateClient.VaultUri);
         try
         {
-            return await _resiliencePipeline.ExecuteAsync(async ct =>
+            return await Metrics.MeasureKeyVaultAsync("certificate", "read", () => _resiliencePipeline.ExecuteAsync(async ct =>
             {
                 var response = await _certificateClient.GetCertificateAsync(certificateName, ct).ConfigureAwait(false);
                 _logger.LogInformation("Read metadata of certificate '{CertificateName}'.", certificateName);
                 return response.Value;
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -106,6 +107,12 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     }
 
     /// <summary>
+    ///     Null when the certificate has no expiration date.
+    /// </summary>
+    internal async Task<DateTimeOffset?> GetExpirationAsync(string certificateName, CancellationToken cancellationToken)
+        => (await GetCertificateMetadataAsync(certificateName, cancellationToken).ConfigureAwait(false)).Properties.ExpiresOn;
+
+    /// <summary>
     ///     Downloads the full certificate (with a private key) from Key Vault.
     /// </summary>
     public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName, CancellationToken cancellationToken = default)
@@ -114,7 +121,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
             certificateName, _certificateClient.VaultUri);
         try
         {
-            return await _resiliencePipeline.ExecuteAsync(async ct =>
+            return await Metrics.MeasureKeyVaultAsync("certificate", "download", () => _resiliencePipeline.ExecuteAsync(async ct =>
             {
                 // Step 1: Get certificate metadata to find the secret identifier
                 var certResponse = await _certificateClient.GetCertificateAsync(certificateName, ct).ConfigureAwait(false);
@@ -156,7 +163,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 throw new InvalidOperationException(
                     $"Unsupported content type: '{secretValue.Properties.ContentType}'. " +
                     "Expected 'application/x-pkcs12' or 'application/x-pem-file'.");
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

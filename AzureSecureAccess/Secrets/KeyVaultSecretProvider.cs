@@ -3,6 +3,7 @@ using Azure.Core;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using AzureSecureAccess.Exceptions;
+using AzureSecureAccess.Observability;
 using AzureSecureAccess.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -98,6 +99,16 @@ public class KeyVaultSecretProvider : ISecretManager
             return true;
         }, cancellationToken, LogLevel.Warning);
 
+    /// <summary>
+    ///     Null when the secret never expires. Key Vault gives the date with the value, which is dropped here.
+    /// </summary>
+    internal Task<DateTimeOffset?> GetExpirationAsync(string secretName, CancellationToken cancellationToken)
+        => ExecuteAsync("read", secretName, null, async ct =>
+        {
+            var secret = await _secretClient.GetSecretAsync(secretName, null, ct).ConfigureAwait(false);
+            return secret.Value.Properties.ExpiresOn;
+        }, cancellationToken);
+
     #endregion
 
     /// <summary>
@@ -113,7 +124,8 @@ public class KeyVaultSecretProvider : ISecretManager
             operation, secretName, versionLabel, _secretClient.VaultUri);
         try
         {
-            var result = await _resiliencePipeline.ExecuteAsync(action, cancellationToken).ConfigureAwait(false);
+            var result = await Metrics.MeasureKeyVaultAsync("secret", operation,
+                () => _resiliencePipeline.ExecuteAsync(action, cancellationToken)).ConfigureAwait(false);
             _logger.LogInformation("Completed '{Operation}' on secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'.",
                 operation, secretName, versionLabel, _secretClient.VaultUri);
             return result;

@@ -2,6 +2,18 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.4.0
+
+Compatible with 2.3.0: no code changes are needed to upgrade.
+
+### Added
+- `AddSecureSqlConnectionCheck`, and `AddSecureDbContextCheck` in the Entity Framework Core package, add a health check that opens the connection and runs a query.
+- `AddKeyVaultExpirationCheck` adds a health check that warns before secrets and certificates expire.
+- Metrics, in the `AzureSecureAccess` meter: reads from the secret cache, duration of Key Vault operations, and logins tried again after rotating a password.
+
+### Changed
+- New dependency: `Microsoft.Extensions.Diagnostics.HealthChecks`, from Microsoft and already part of ASP.NET Core.
+
 ## 2.3.0
 
 Compatible with 2.2.0: no code changes are needed to upgrade.

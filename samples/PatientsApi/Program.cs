@@ -20,6 +20,7 @@ else
 
 // Reads Database:ConnectionString, or Database:KeyVaultName and Database:ConnectionStringSecretName.
 builder.Services.AddSecureDbContext<PatientsContext>(options => builder.Configuration.GetSection("Database").Bind(options));
+builder.Services.AddHealthChecks().AddSecureDbContextCheck<PatientsContext>();
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 
@@ -33,6 +34,9 @@ var diagnosis = await app.Services
     .GetRequiredKeyedService<ISecureSqlConnectionFactory>(typeof(PatientsContext).FullName).DiagnoseAsync();
 if (!diagnosis.Succeeded)
     app.Logger.LogError("The database is not ready:\n{Diagnosis}", diagnosis);
+
+// Answers only "Healthy" or "Unhealthy". The reason goes to the log.
+app.MapHealthChecks("/health");
 
 // The sample has no sign-in: anyone who reaches it can read the data. Add authentication before storing real data.
 app.MapPost("/patients", async (NewPatient request, PatientsContext context, CancellationToken cancellationToken) =>

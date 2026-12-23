@@ -18,6 +18,7 @@ expect() {
   last=$answer
 }
 
+expect "is healthy" 200 "Healthy" "$url/health"
 expect "creates a patient" 201 '"diagnosis":"Migraine"' "$url/patients" -d "$patient"
 number=$(sed -nE 's/.*"id":([0-9]+).*/\1/p' <<< "$last")
 expect "reads it back decrypted" 200 '"diagnosis":"Migraine"' "$url/patients/$number"

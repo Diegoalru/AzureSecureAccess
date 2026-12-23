@@ -4,6 +4,7 @@ using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Exceptions;
 using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
+using AzureSecureAccess.Tests.Observability;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -37,10 +38,12 @@ public class PasswordRotationTests(SqlServerTestcontainerFixture fixture) : ICla
 
         await RotateAsync();
         SetSecret(NewPassword);
+        using var metrics = new MetricsRecorder();
 
         await using (await open()) { }
         await using (await open()) { }
         VerifyReads(2);
+        Assert.Single(metrics.Entries, "sql.login_retries result=success");
     }
 
     [Theory]

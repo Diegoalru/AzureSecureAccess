@@ -68,7 +68,7 @@ The official packages are enough when:
 - **Authentication**: Client secret, certificate, managed identity or `DefaultAzureCredential`
 - **Dependency injection**: `AddAzureSecureAccess` for secrets and certificates, `AddSecureSqlConnection` for ready-to-use connections
 - **Resilience**: A single Polly retry layer that honors `Retry-After`, with specific exceptions
-- **Observability**: Structured logging with `ILogger<T>`, never including secret values
+- **Observability**: Health checks, metrics and structured logging, never including secret values
 
 Supports .NET 10 and 11. For .NET 8 or 9, use version 1.4.0.
 
@@ -321,6 +321,40 @@ The library includes built-in resilience using **Polly** to handle transient err
 
 ### 7. Observability and Diagnostics
 
+#### Health checks
+
+```csharp
+builder.Services.AddHealthChecks()
+    .AddSecureSqlConnectionCheck()         // Or ("people") for a named connection
+    .AddKeyVaultExpirationCheck(options => // Warns 30 days before, or options.WarningPeriod
+    {
+        options.SecretNames.Add("SqlConnectionString");
+        options.CertificateNames.Add("MyCertificate");
+    });
+
+app.MapHealthChecks("/health"); // ASP.NET Core
+```
+
+- `AddSecureSqlConnectionCheck` opens the connection and runs a query. When it fails, the health report does not say why, because it may be public: the exception goes to the log. For Entity Framework Core, use `AddSecureDbContextCheck<AppDbContext>()`.
+- With the server down, SqlClient keeps trying for `Connect Timeout`, 15 seconds by default. If whoever asks waits less, e.g. a load balancer, set `timeout: TimeSpan.FromSeconds(5)`.
+- `AddKeyVaultExpirationCheck` answers `Degraded` when something expires soon, already expired or cannot be read, so a date alone does not take your application down. Change it for the last two with `failureStatus`. It reads each date once an hour at most, and needs the same permission as reading the secret or certificate.
+- It only sees dates set in Key Vault. A secret has none unless you give it one.
+- Its description names the secrets. ASP.NET Core does not return it by default; keep that in mind if you write your own response.
+
+#### Metrics
+
+They cover what SqlClient and the Azure SDK do not measure. With OpenTelemetry, call `metrics.AddMeter("AzureSecureAccess")`:
+
+| Metric | Type | Tags |
+|--------|------|------|
+| `azure_secure_access.secret_cache.reads` | Counter | `result`: `hit` or `miss` |
+| `azure_secure_access.key_vault.duration` | Histogram, seconds | `kind`: `secret` or `certificate`; `operation`; `error.type` if it failed |
+| `azure_secure_access.sql.login_retries` | Counter | `result`: `success` or `failure` |
+
+`login_retries` counts the logins tried again because the password was rotated. No metric holds names of secrets, servers or users. The calls that unwrap the encryption keys are made by SqlClient and are not included.
+
+#### Logging
+
 All providers in the library support `ILogger<T>` for structured logging. You can pass your own logger or a `ILoggerFactory` to the fluent builders.
 
 #### Key Features:
@@ -378,6 +412,13 @@ var connection = await new SecureConnectionBuilder()
 | `SqlConnectionDiagnosis`  | Result of `DiagnoseAsync`: what works and what is missing |
 | `AlwaysEncryptedProvider` | Registers Key Vault for connections created by other code |
 
+### Health checks
+
+| Method                        | Purpose                                                      |
+|-------------------------------|--------------------------------------------------------------|
+| `AddSecureSqlConnectionCheck` | Checks that a connection opens and answers a query           |
+| `AddKeyVaultExpirationCheck`  | Warns before a secret or certificate of a vault expires      |
+
 ---
 
 ## 🔄 Upgrading from 1.x
@@ -402,6 +443,7 @@ AzureSecureAccess
 ├── Secrets/             ← How to manage secrets
 ├── Certificates/        ← How to retrieve certificates
 ├── DependencyInjection/ ← How to register everything in a host
+├── HealthChecks/        ← How to know that everything works
 └── SqlServer/           ← How to connect to SQL Server with encryption
 ```
 
@@ -466,8 +508,8 @@ RUN_INTEGRATION_TESTS=true dotnet test -f net10.0 --filter-trait "Category=SqlSe
 
 ### Releasing
 
-1. Set `Version` in the project file and describe the changes in `CHANGELOG.md`, under a heading with that number.
-2. Set `PackageValidationBaselineVersion` to the last published version. GitHub warns when it is behind.
+1. Set `Version` in `Package.props` and describe the changes in `CHANGELOG.md`, under a heading with that number.
+2. In the same file, set `PackageValidationBaselineVersion` to the last published version. GitHub warns when it is behind.
 3. Merge to `master`, wait for the checks, and push a tag with the same number:
 
 ```bash

@@ -3,6 +3,7 @@ using AzureSecureAccess.EntityFrameworkCore;
 using AzureSecureAccess.SqlServer;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 // Conventional namespace, so the methods show up without an extra using.
 namespace Microsoft.EntityFrameworkCore;
@@ -32,6 +33,20 @@ public static class SecureSqlServerExtensions
         return services.AddDbContext<TContext>((sp, options) => options.UseSqlServer(
             sp.GetRequiredKeyedService<ISecureSqlConnectionFactory>(name), sqlServerOptions));
     }
+
+    /// <summary>
+    ///     Checks that the connection of a context registered with <see cref="AddSecureDbContext{TContext}" /> opens and
+    ///     answers a query.
+    /// </summary>
+    /// <param name="builder">Result of <c>AddHealthChecks</c>.</param>
+    /// <param name="name">Name of the check. By default, the one of the context.</param>
+    /// <param name="failureStatus">Status when it fails. <see cref="HealthStatus.Unhealthy" /> by default.</param>
+    /// <param name="tags">Tags to filter checks.</param>
+    /// <param name="timeout">Longest time it can take. By default, only the timeouts of the connection apply.</param>
+    public static IHealthChecksBuilder AddSecureDbContextCheck<TContext>(this IHealthChecksBuilder builder,
+        string? name = null, HealthStatus? failureStatus = null, IEnumerable<string>? tags = null, TimeSpan? timeout = null)
+        where TContext : DbContext
+        => builder.AddSecureSqlConnectionCheck(typeof(TContext).FullName!, name ?? typeof(TContext).Name, failureStatus, tags, timeout);
 
     /// <summary>
     ///     Connects the context with <paramref name="connections" />. Use it with <c>AddDbContextFactory</c>,

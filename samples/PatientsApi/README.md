@@ -8,6 +8,7 @@ before they leave the application, so SQL Server and its administrators never se
 | `POST /patients`        | Writing encrypted columns, and a unique constraint on one       |
 | `GET /patients/{id}`    | Reading them decrypted                                          |
 | `POST /patients/search` | Searching by an encrypted column, without the value in the URL  |
+| `GET /health`           | Whether the database can be used, without saying why not        |
 
 > The sample has no sign-in: anyone who reaches it can read the data. Add
 > [authentication](https://learn.microsoft.com/aspnet/core/security/authentication/) before storing real data.
