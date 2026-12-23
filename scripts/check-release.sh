@@ -8,7 +8,7 @@ property() { dotnet msbuild AzureSecureAccess/AzureSecureAccess.csproj "-getProp
 version=$(property Version)
 ./scripts/release-notes.sh "$version" > /dev/null
 
-published=$(curl -fsSL --retry 3 https://api.nuget.org/v3-flatcontainer/azuresecureaccess/index.json \
+published=$(curl -fsSL --retry 3 --retry-all-errors https://api.nuget.org/v3-flatcontainer/azuresecureaccess/index.json \
   | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' | tr -d '"' | sort -V | tail -1)
 baseline=$(property PackageValidationBaselineVersion)
 if [[ "$baseline" != "$published" ]]; then

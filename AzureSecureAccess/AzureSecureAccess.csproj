@@ -7,9 +7,6 @@
         <Title>AzureSecureAccess</Title>
         <Description>Connect to SQL Server with Always Encrypted, keeping the connection string and the column master key in Azure Key Vault. Joins Azure identity, Key Vault secrets and certificates, and SqlClient behind one API, with caching, retries, structured logging and dependency injection.</Description>
         <PackageTags>AlwaysEncrypted;SqlServer;SqlClient;Azure;KeyVault;Secrets;Certificates;Identity;Encryption</PackageTags>
-        <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
-        <EnablePackageValidation>true</EnablePackageValidation>
-        <PackageValidationBaselineVersion>2.2.0</PackageValidationBaselineVersion>
     </PropertyGroup>
 
     <ItemGroup>

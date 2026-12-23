@@ -17,6 +17,10 @@
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
 
+        <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
+        <EnablePackageValidation>true</EnablePackageValidation>
+        <PackageValidationBaselineVersion>2.3.0</PackageValidationBaselineVersion>
+
         <!-- Ships IntelliSense docs. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <!-- CA2007: every await needs ConfigureAwait(false), or blocking calls from desktop apps deadlock.

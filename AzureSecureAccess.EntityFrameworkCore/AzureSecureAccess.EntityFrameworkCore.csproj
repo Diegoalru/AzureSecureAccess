@@ -7,8 +7,6 @@
         <Title>AzureSecureAccess.EntityFrameworkCore</Title>
         <Description>Entity Framework Core for AzureSecureAccess: contexts that connect to SQL Server with Always Encrypted, keeping the connection string and the column master key in Azure Key Vault.</Description>
         <PackageTags>AlwaysEncrypted;SqlServer;EntityFrameworkCore;EFCore;Azure;KeyVault;Encryption</PackageTags>
-        <!-- Checks that both frameworks offer the same. Add the baseline version once the first one is published. -->
-        <EnablePackageValidation>true</EnablePackageValidation>
     </PropertyGroup>
 
     <ItemGroup>
