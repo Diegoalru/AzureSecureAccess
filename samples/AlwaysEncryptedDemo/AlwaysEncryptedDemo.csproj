@@ -13,7 +13,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- In your application: <PackageReference Include="AzureSecureAccess" Version="2.0.0" /> -->
+        <!-- In your application: <PackageReference Include="AzureSecureAccess" Version="2.1.0" /> -->
         <ProjectReference Include="..\..\AzureSecureAccess\AzureSecureAccess.csproj" />
     </ItemGroup>
 

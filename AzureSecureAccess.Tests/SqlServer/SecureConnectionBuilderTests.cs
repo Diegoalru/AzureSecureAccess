@@ -136,9 +136,9 @@ public class SecureConnectionBuilderTests
             {
                 SecretReaderFactory = (vault, _, _) =>
                 {
-                    vaults.Add(vault);
+                    vaults.Add(vault.Host);
                     var reader = new Mock<ISecretReader>();
-                    reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync($"Server={vault};");
+                    reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync($"Server={vault.Host};");
                     return reader.Object;
                 }
             }
@@ -150,8 +150,8 @@ public class SecureConnectionBuilderTests
         builder.WithConnectionStringFromKeyVault("vault-b", "sql");
         await using var second = await builder.BuildAsync();
 
-        Assert.Equal("vault-b", second.DataSource);
-        Assert.Equal(["vault-a", "vault-b"], vaults);
+        Assert.Equal("vault-b.vault.azure.net", second.DataSource);
+        Assert.Equal(["vault-a.vault.azure.net", "vault-b.vault.azure.net"], vaults);
     }
 
     [Fact]
@@ -188,6 +188,42 @@ public class SecureConnectionBuilderTests
             It.Is<It.IsAnyType>((v, _) => v!.ToString()!.Contains("'sql'")), It.IsAny<Exception>(),
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
+
+    [Fact]
+    public async Task BuildAsync_WithVaultUri_ReadsFromThatAddress()
+    {
+        Uri? used = null;
+        var vaultUri = new Uri("https://vault.vault.azure.cn/");
+        var builder = new SecureConnectionBuilder
+            {
+                SecretReaderFactory = (vault, _, _) =>
+                {
+                    used = vault;
+                    return CreateReader().Object;
+                }
+            }
+            .WithCredential(new StubCredentialProvider())
+            .WithConnectionStringFromKeyVault(vaultUri, "sql");
+
+        await using var connection = await builder.BuildAsync();
+
+        Assert.Equal(vaultUri, used);
+        Assert.Equal(KeyVaultConnectionString, connection.ConnectionString);
+    }
+
+    [Theory]
+    [InlineData("http://vault.vault.azure.net/")]
+    [InlineData("/vault")]
+    public void WithVaultUri_RequiresAnAbsoluteHttpsAddress(string address)
+        => Assert.Throws<ArgumentException>(() => new SecureConnectionBuilder()
+            .WithConnectionStringFromKeyVault(new Uri(address, UriKind.RelativeOrAbsolute), "sql"));
+
+    [Fact]
+    public async Task BuildAsync_WithEmptyVaultName_Throws()
+        => await Assert.ThrowsAsync<ArgumentException>(() => new SecureConnectionBuilder()
+            .WithCredential(new StubCredentialProvider())
+            .WithConnectionStringFromKeyVault("", "sql")
+            .BuildAsync());
 
     [Theory]
     [InlineData(SqlAuthenticationMethod.ActiveDirectoryDefault)]

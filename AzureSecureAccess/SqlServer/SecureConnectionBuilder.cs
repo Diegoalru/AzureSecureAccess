@@ -22,7 +22,7 @@ public class SecureConnectionBuilder
     private string? _connectionStringSecretName;
     private TokenCredential? _credential;
     private bool _enableCaching;
-    private string? _keyVaultName;
+    private Uri? _vaultUri;
     private ILoggerFactory? _loggerFactory;
     private bool _enableAlwaysEncrypted;
     private EncryptedConnectionFactory? _connectionFactory;
@@ -32,8 +32,8 @@ public class SecureConnectionBuilder
     /// <summary>
     ///     Creates the reader that talks to Key Vault. Replaceable in unit tests.
     /// </summary>
-    internal Func<string, TokenCredential, ILogger<KeyVaultSecretProvider>, ISecretReader> SecretReaderFactory { get; init; } =
-        (keyVaultName, credential, logger) => new KeyVaultSecretProvider(keyVaultName, credential, logger);
+    internal Func<Uri, TokenCredential, ILogger<KeyVaultSecretProvider>, ISecretReader> SecretReaderFactory { get; init; } =
+        (vaultUri, credential, logger) => new KeyVaultSecretProvider(vaultUri, credential, logger);
 
     /// <summary>
     ///     Creates the provider that unwraps the column encryption keys. Replaceable in tests.
@@ -64,9 +64,29 @@ public class SecureConnectionBuilder
     /// <summary>
     ///     Retrieves the SQL connection string from a Key Vault secret at build time.
     /// </summary>
+    /// <param name="keyVaultName">Vault name in the public Azure cloud, e.g. <c>my-keyvault</c>.</param>
+    /// <param name="secretName">Name of the secret that holds the connection string.</param>
     public SecureConnectionBuilder WithConnectionStringFromKeyVault(string keyVaultName, string secretName)
+        => SetKeyVaultSecret(
+            string.IsNullOrWhiteSpace(keyVaultName) ? null : new Uri($"https://{keyVaultName}.vault.azure.net/"), secretName);
+
+    /// <summary>
+    ///     Same, with the full vault address, e.g. for sovereign clouds.
+    /// </summary>
+    /// <param name="vaultUri">Absolute https address of the vault.</param>
+    /// <param name="secretName">Name of the secret that holds the connection string.</param>
+    public SecureConnectionBuilder WithConnectionStringFromKeyVault(Uri vaultUri, string secretName)
     {
-        _keyVaultName = keyVaultName;
+        ArgumentNullException.ThrowIfNull(vaultUri);
+        if (!vaultUri.IsAbsoluteUri || vaultUri.Scheme != Uri.UriSchemeHttps)
+            throw new ArgumentException("The vault address must be an absolute https address.", nameof(vaultUri));
+
+        return SetKeyVaultSecret(vaultUri, secretName);
+    }
+
+    private SecureConnectionBuilder SetKeyVaultSecret(Uri? vaultUri, string secretName)
+    {
+        _vaultUri = vaultUri;
         _connectionStringSecretName = secretName;
         ResetCachedSecretReader();
         return this;
@@ -186,35 +206,36 @@ public class SecureConnectionBuilder
 
     private async Task<string> ResolveConnectionStringFromKeyVaultAsync(CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(_keyVaultName);
+        if (_vaultUri is null)
+            throw new ArgumentException("The Key Vault name is empty.");
         ArgumentException.ThrowIfNullOrWhiteSpace(_connectionStringSecretName);
 
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
-        logger.LogDebug("Reading connection string from Key Vault '{VaultName}' (secret: '{SecretName}').", 
-            _keyVaultName, _connectionStringSecretName);
+        logger.LogDebug("Reading connection string from '{VaultUri}' (secret: '{SecretName}').", 
+            _vaultUri, _connectionStringSecretName);
 
-        var provider = GetSecretReader(_keyVaultName, _credential!);
+        var provider = GetSecretReader(_vaultUri, _credential!);
         return await provider.GetSecretValueAsync(_connectionStringSecretName, cancellationToken);
     }
 
-    private ISecretReader GetSecretReader(string keyVaultName, TokenCredential credential)
+    private ISecretReader GetSecretReader(Uri vaultUri, TokenCredential credential)
     {
         if (!_enableCaching)
-            return CreateSecretReader(keyVaultName, credential);
+            return CreateSecretReader(vaultUri, credential);
 
         lock (_secretReaderLock)
         {
             return _cachedSecretReader ??= new CachedSecretProvider(
-                CreateSecretReader(keyVaultName, credential),
+                CreateSecretReader(vaultUri, credential),
                 _cacheDuration,
                 _loggerFactory?.CreateLogger<CachedSecretProvider>() ?? NullLogger<CachedSecretProvider>.Instance);
         }
     }
 
-    private ISecretReader CreateSecretReader(string keyVaultName, TokenCredential credential)
+    private ISecretReader CreateSecretReader(Uri vaultUri, TokenCredential credential)
     {
         var logger = _loggerFactory?.CreateLogger<KeyVaultSecretProvider>() ?? NullLogger<KeyVaultSecretProvider>.Instance;
-        return SecretReaderFactory(keyVaultName, credential, logger);
+        return SecretReaderFactory(vaultUri, credential, logger);
     }
 
     private void ResetCachedSecretReader()

@@ -192,6 +192,7 @@ Notes:
 - Each builder uses its own credential, so one application can read several databases with different identities.
 - Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires; `AddSecureSqlConnection` recovers on its own.
 - `WithAlwaysEncrypted()` equals `Column Encryption Setting=Enabled`. Without it, the connection string decides.
+- For other Azure clouds, pass the full address: `.WithConnectionStringFromKeyVault(new Uri("https://my-keyvault.vault.azure.cn/"), "SqlConnectionString")`. Set the `AZURE_AUTHORITY_HOST` environment variable too, so the identity signs in to that cloud.
 - If you set both sources, the direct connection string wins and a warning is logged.
 - Microsoft Entra ID works without installing another package. With `Server=...;Database=...;Authentication=Active Directory Default;` the connection string holds no password.
 
@@ -419,8 +420,8 @@ GitHub Actions runs the unit tests, and those that only need SQL Server, on ever
 `Version` and `AssemblyVersion` in the project file, merge to `master`, and push a tag with the same number:
 
 ```bash
-git tag 2.0.0
-git push origin 2.0.0
+git tag 2.1.0
+git push origin 2.1.0
 ```
 
 ## License
