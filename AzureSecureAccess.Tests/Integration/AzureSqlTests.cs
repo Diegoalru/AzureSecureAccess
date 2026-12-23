@@ -30,6 +30,11 @@ public class AzureSqlTests
             .AddAzureSecureAccess(o => o.KeyVaultName = settings.KeyVaultName)
             .AddSecureSqlConnection("principal", o => o.ConnectionStringSecretName = "test-sql-principal")
             .AddSecureSqlConnection("default", o => o.ConnectionStringSecretName = "test-sql-default")
+            .AddSecureSqlConnection("own-vault", o =>
+            {
+                o.ConnectionStringSecretName = "test-sql-default";
+                o.KeyVaultName = settings.KeyVaultName;
+            })
             .BuildServiceProvider();
         var secrets = services.GetRequiredService<ISecretManager>();
         await secrets.SetSecretValueAsync("test-sql-principal", CreateConnectionString(
@@ -39,6 +44,7 @@ public class AzureSqlTests
 
         await using var principal = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("principal").OpenAsync();
         await using var byDefault = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("default").OpenAsync();
+        await using var ownVault = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("own-vault").OpenAsync();
         await EncryptedTable.DropAsync(principal);
         // Once: SqlClient remembers the key of a query, so a table recreated with another key fails for a while.
         await EncryptedTable.CreateAsync(
@@ -47,6 +53,7 @@ public class AzureSqlTests
         {
             await EncryptedTable.AssertRoundtripAsync(principal);
             await EncryptedTable.AssertRoundtripAsync(byDefault);
+            await EncryptedTable.AssertRoundtripAsync(ownVault);
         }
         finally
         {
