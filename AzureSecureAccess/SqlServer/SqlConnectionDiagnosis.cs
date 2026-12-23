@@ -91,8 +91,8 @@ public sealed class SqlConnectionDiagnosis
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                problems.Add($"Could not unwrap it with '{value.MasterKeyPath}'. The identity needs the get, unwrapKey and " +
-                             $"verify permissions on that key, or the 'Key Vault Crypto User' role. {ex.GetBaseException().Message}");
+                problems.Add($"Could not unwrap it with '{value.MasterKeyPath}': {ex.GetBaseException().Message} If it is a " +
+                             "permission, the identity needs get, unwrapKey and verify on that key, or the 'Key Vault Crypto User' role.");
             }
         }
 
