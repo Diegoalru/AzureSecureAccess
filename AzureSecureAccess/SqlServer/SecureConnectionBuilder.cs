@@ -89,7 +89,7 @@ public class SecureConnectionBuilder
     /// </summary>
     /// <remarks>
     ///     The cache belongs to this builder: keep and reuse the same instance across
-    ///     <see cref="BuildAsync()" /> calls to benefit from it. Changing the credential, vault, cache
+    ///     <see cref="BuildAsync" /> calls to benefit from it. Changing the credential, vault, cache
     ///     or logging configuration discards the cached value.
     /// </remarks>
     public SecureConnectionBuilder WithCaching(TimeSpan? cacheDuration = null)
@@ -115,7 +115,7 @@ public class SecureConnectionBuilder
     /// </summary>
     /// <remarks>
     ///     This method will throw an <see cref="InvalidOperationException" /> if Key Vault resolution is required.
-    ///     Use <see cref="BuildAsync()" /> instead for Key Vault scenarios to avoid deadlocks.
+    ///     Use <see cref="BuildAsync" /> instead for Key Vault scenarios to avoid deadlocks.
     /// </remarks>
     public SqlConnection Build()
     {
@@ -147,10 +147,7 @@ public class SecureConnectionBuilder
     /// <summary>
     ///     Asynchronous version of <see cref="Build" /> that supports resolving secrets from Key Vault.
     /// </summary>
-    public Task<SqlConnection> BuildAsync() => BuildAsync(CancellationToken.None);
-
-    /// <inheritdoc cref="BuildAsync()" />
-    public async Task<SqlConnection> BuildAsync(CancellationToken cancellationToken)
+    public async Task<SqlConnection> BuildAsync(CancellationToken cancellationToken = default)
     {
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
         logger.LogDebug("Building SqlConnection asynchronously.");
@@ -197,7 +194,7 @@ public class SecureConnectionBuilder
             _keyVaultName, _connectionStringSecretName);
 
         var provider = GetSecretReader(_keyVaultName, _credential!);
-        return await provider.ReadAsync(_connectionStringSecretName, null, cancellationToken);
+        return await provider.GetSecretValueAsync(_connectionStringSecretName, cancellationToken);
     }
 
     private ISecretReader GetSecretReader(string keyVaultName, TokenCredential credential)

@@ -1,7 +1,6 @@
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Certificates;
 using AzureSecureAccess.DependencyInjection;
-using AzureSecureAccess.Resilience;
 using AzureSecureAccess.Secrets;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -57,7 +56,6 @@ public static class AzureSecureAccessServiceCollectionExtensions
         services.TryAddSingleton<ICertificateProvider>(sp => new KeyVaultCertificateProvider(
             GetOptions(sp).ResolveVaultUri(),
             sp.GetRequiredService<SharedCredential>().Value,
-            ResiliencePipelineProvider.GetKeyVaultPipeline(),
             GetLogger<KeyVaultCertificateProvider>(sp)));
 
         return services;

@@ -108,8 +108,8 @@ public class CachedSecretProviderTests
     {
         var slow = new TaskCompletionSource<string>();
         var inner = new Mock<ISecretReader>();
-        inner.Setup(r => r.GetSecretValueAsync("slow")).Returns(slow.Task);
-        inner.Setup(r => r.GetSecretValueAsync("fast")).ReturnsAsync("fast-value");
+        inner.Setup(r => r.GetSecretValueAsync("slow", It.IsAny<CancellationToken>())).Returns(slow.Task);
+        inner.Setup(r => r.GetSecretValueAsync("fast", It.IsAny<CancellationToken>())).ReturnsAsync("fast-value");
         using var provider = new CachedSecretProvider(inner.Object);
 
         var pending = provider.GetSecretValueAsync("slow");
@@ -172,18 +172,53 @@ public class CachedSecretProviderTests
         return (new KeyVaultSecretProvider(client.Object), client);
     }
 
+    [Fact]
+    public async Task RefreshAsync_ReadsAgainOnlyWhenTheValueIsRejectedAndOld()
+    {
+        var clock = new ManualClock();
+        var inner = new Mock<ISecretReader>();
+        inner.SetupSequence(r => r.GetSecretValueAsync("s", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("old").ReturnsAsync("new");
+        using var provider = new CachedSecretProvider(inner.Object) { Clock = clock };
+        await provider.GetSecretValueAsync("s");
+
+        Assert.Equal("old", await provider.RefreshAsync("s", "old", CancellationToken.None));
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var refreshed = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(_ => Task.Run(() => provider.RefreshAsync("s", "old", CancellationToken.None))));
+
+        Assert.All(refreshed, value => Assert.Equal("new", value));
+        Assert.Equal("new", await provider.GetSecretValueAsync("s"));
+        inner.Verify(r => r.GetSecretValueAsync("s", It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenTheSecretDidNotChange_WaitsBeforeReadingAgain()
+    {
+        var clock = new ManualClock();
+        var inner = new CountingSecretProvider("same");
+        using var provider = new CachedSecretProvider(inner) { Clock = clock };
+        await provider.GetSecretValueAsync("s");
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal("same", await provider.RefreshAsync("s", "same", CancellationToken.None));
+
+        Assert.Equal(2, inner.ValueCalls);
+    }
+
     private sealed class CountingSecretProvider(string value) : ISecretReader
     {
         public int ValueCalls { get; private set; }
         public int VersionCalls { get; private set; }
 
-        public Task<string> GetSecretValueAsync(string secretName)
+        public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         {
             ValueCalls++;
             return Task.FromResult(value);
         }
 
-        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         {
             VersionCalls++;
             return Task.FromResult(value);
@@ -192,12 +227,12 @@ public class CachedSecretProviderTests
 
     private sealed class NullSecretProvider : ISecretReader
     {
-        public Task<string> GetSecretValueAsync(string secretName)
+        public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<string>(null!);
         }
 
-        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<string>(null!);
         }
@@ -208,14 +243,14 @@ public class CachedSecretProviderTests
         private int _valueCalls;
         public int ValueCalls => _valueCalls;
 
-        public async Task<string> GetSecretValueAsync(string secretName)
+        public async Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _valueCalls);
             await Task.Delay(delay);
             return value;
         }
 
-        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
+        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(value);
         }

@@ -17,31 +17,21 @@ public class KeyVaultSecretProvider : ISecretManager
     private readonly ILogger<KeyVaultSecretProvider> _logger;
 
     /// <summary>
-    ///     Uses your own client. Retries are governed by the client's <c>Retry</c> options.
+    ///     Uses your own client. Without a pipeline, retries are governed by the client's <c>Retry</c> options.
     /// </summary>
-    public KeyVaultSecretProvider(SecretClient secretClient)
-        : this(secretClient, ResiliencePipeline.Empty, NullLogger<KeyVaultSecretProvider>.Instance)
-    {
-    }
-
-    public KeyVaultSecretProvider(SecretClient secretClient, ResiliencePipeline resiliencePipeline)
-        : this(secretClient, resiliencePipeline, NullLogger<KeyVaultSecretProvider>.Instance)
-    {
-    }
-
-    public KeyVaultSecretProvider(SecretClient secretClient, ResiliencePipeline resiliencePipeline, ILogger<KeyVaultSecretProvider> logger)
+    /// <remarks>
+    ///     When passing a pipeline, set <c>Retry.MaxRetries = 0</c> on the client; otherwise the attempts of both layers
+    ///     multiply.
+    /// </remarks>
+    public KeyVaultSecretProvider(SecretClient secretClient, ResiliencePipeline? resiliencePipeline = null,
+        ILogger<KeyVaultSecretProvider>? logger = null)
     {
         _secretClient = secretClient ?? throw new ArgumentNullException(nameof(secretClient));
-        _resiliencePipeline = resiliencePipeline ?? throw new ArgumentNullException(nameof(resiliencePipeline));
+        _resiliencePipeline = resiliencePipeline ?? ResiliencePipeline.Empty;
         _logger = logger ?? NullLogger<KeyVaultSecretProvider>.Instance;
     }
 
-    public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential)
-        : this(keyVaultName, credential, NullLogger<KeyVaultSecretProvider>.Instance)
-    {
-    }
-
-    public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential, ILogger<KeyVaultSecretProvider> logger)
+    public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential, ILogger<KeyVaultSecretProvider>? logger = null)
         : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, logger)
     {
     }
@@ -49,7 +39,7 @@ public class KeyVaultSecretProvider : ISecretManager
     /// <summary>
     ///     Uses the full vault address, e.g. for sovereign clouds.
     /// </summary>
-    public KeyVaultSecretProvider(Uri vaultUri, TokenCredential credential, ILogger<KeyVaultSecretProvider> logger)
+    public KeyVaultSecretProvider(Uri vaultUri, TokenCredential credential, ILogger<KeyVaultSecretProvider>? logger = null)
         : this(new SecretClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new SecretClientOptions())),
                ResiliencePipelineProvider.GetKeyVaultPipeline(),
                logger)
@@ -60,53 +50,38 @@ public class KeyVaultSecretProvider : ISecretManager
 
     #region Secret Operations
 
-    public Task<string> GetSecretValueAsync(string secretName)
-        => GetSecretValueAsync(secretName, CancellationToken.None);
-
-    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
+    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, null, async ct =>
         {
             var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
             return secret.Value.Value;
         }, cancellationToken);
 
-    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
-        => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
-
-    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, secretVersion, async ct =>
         {
             var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
             return secret.Value.Value;
         }, cancellationToken);
 
-    public Task SetSecretValueAsync(string secretName, string secretValue)
-        => SetSecretValueAsync(secretName, secretValue, CancellationToken.None);
-
-    public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken)
+    public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken = default)
         => ExecuteAsync("set", secretName, null, async ct =>
         {
             await _secretClient.SetSecretAsync(secretName, secretValue, ct);
             return true;
         }, cancellationToken);
 
-    public Task DeleteSecretAsync(string secretName)
-        => DeleteSecretAsync(secretName, CancellationToken.None);
-
     /// <summary>
     ///     Starts deleting a secret. It does not wait for Key Vault to finish the operation.
     /// </summary>
-    public Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken)
+    public Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("delete", secretName, null, async ct =>
         {
             await _secretClient.StartDeleteSecretAsync(secretName, ct);
             return true;
         }, cancellationToken, LogLevel.Warning);
 
-    public Task PurgeSecretAsync(string secretName)
-        => PurgeSecretAsync(secretName, CancellationToken.None);
-
-    public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken)
+    public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("purge", secretName, null, async ct =>
         {
             await _secretClient.PurgeDeletedSecretAsync(secretName, ct);

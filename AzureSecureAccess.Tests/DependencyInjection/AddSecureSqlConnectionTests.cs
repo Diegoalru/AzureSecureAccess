@@ -17,7 +17,7 @@ public class AddSecureSqlConnectionTests
     public async Task ReadsConnectionStringFromKeyVault_AndEnablesAlwaysEncrypted()
     {
         var reader = new Mock<ISecretReader>();
-        reader.Setup(r => r.GetSecretValueAsync("sql")).ReturnsAsync("Server=from-vault;");
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync("Server=from-vault;");
         await using var services = new ServiceCollection()
             .AddSingleton(reader.Object)
             .AddAzureSecureAccess(o => o.KeyVaultName = "vault")

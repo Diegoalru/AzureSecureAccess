@@ -11,18 +11,14 @@ namespace AzureSecureAccess.Resilience;
 /// <summary>
 ///     Provides resilience pipelines for Azure operations.
 /// </summary>
-public static class ResiliencePipelineProvider
+internal static class ResiliencePipelineProvider
 {
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromMinutes(1);
 
     /// <summary>
     ///     Returns a resilience pipeline for Key Vault operations.
     /// </summary>
-    /// <remarks>
-    ///     Azure SDK clients retry on their own. When combining this pipeline with your own client, set
-    ///     <c>ClientOptions.Retry.MaxRetries = 0</c> on it; otherwise the attempts of both layers multiply.
-    /// </remarks>
-    public static ResiliencePipeline GetKeyVaultPipeline() => GetKeyVaultPipeline(TimeSpan.FromSeconds(2));
+    internal static ResiliencePipeline GetKeyVaultPipeline() => GetKeyVaultPipeline(TimeSpan.FromSeconds(2));
 
     internal static ResiliencePipeline GetKeyVaultPipeline(TimeSpan baseDelay)
     {
@@ -71,7 +67,7 @@ public static class ResiliencePipelineProvider
     /// <summary>
     ///     Determines if an Azure RequestFailedException is transient.
     /// </summary>
-    public static bool IsTransient(RequestFailedException ex)
+    internal static bool IsTransient(RequestFailedException ex)
     {
         // 0: No response (connection, DNS or TLS failure)
         // 408: Request Timeout

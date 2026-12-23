@@ -96,24 +96,24 @@ public class SecureConnectionBuilderTests
 
         Assert.NotSame(first, second);
         Assert.Equal(KeyVaultConnectionString, second.ConnectionString);
-        reader.Verify(r => r.GetSecretValueAsync("sql"), Times.Once);
+        reader.Verify(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task BuildAsync_WithCaching_ConcurrentCalls_ReadSecretOnce()
     {
         var reader = CreateReader();
-        reader.Setup(r => r.GetSecretValueAsync("sql")).Returns(async () =>
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).Returns(async () =>
         {
             await Task.Delay(50);
             return KeyVaultConnectionString;
         });
         var builder = CreateKeyVaultBuilder(reader).WithCaching();
 
-        var connections = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(builder.BuildAsync)));
+        var connections = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => builder.BuildAsync())));
 
         Assert.All(connections, c => Assert.Equal(KeyVaultConnectionString, c.ConnectionString));
-        reader.Verify(r => r.GetSecretValueAsync("sql"), Times.Once);
+        reader.Verify(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class SecureConnectionBuilderTests
         await using var first = await builder.BuildAsync();
         await using var second = await builder.BuildAsync();
 
-        reader.Verify(r => r.GetSecretValueAsync("sql"), Times.Exactly(2));
+        reader.Verify(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class SecureConnectionBuilderTests
                 {
                     vaults.Add(vault);
                     var reader = new Mock<ISecretReader>();
-                    reader.Setup(r => r.GetSecretValueAsync("sql")).ReturnsAsync($"Server={vault};");
+                    reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync($"Server={vault};");
                     return reader.Object;
                 }
             }
@@ -158,7 +158,7 @@ public class SecureConnectionBuilderTests
     public async Task BuildAsync_WithCaching_DoesNotCacheFailures()
     {
         var reader = new Mock<ISecretReader>();
-        reader.SetupSequence(r => r.GetSecretValueAsync("sql"))
+        reader.SetupSequence(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new KeyVaultSecretNotFoundException("sql", new RequestFailedException(404, "Not Found")))
             .ReturnsAsync(KeyVaultConnectionString);
         var builder = CreateKeyVaultBuilder(reader).WithCaching();
@@ -214,7 +214,7 @@ public class SecureConnectionBuilderTests
     private static Mock<ISecretReader> CreateReader()
     {
         var reader = new Mock<ISecretReader>();
-        reader.Setup(r => r.GetSecretValueAsync("sql")).ReturnsAsync(KeyVaultConnectionString);
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync(KeyVaultConnectionString);
         return reader;
     }
 

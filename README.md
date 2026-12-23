@@ -115,6 +115,15 @@ using var cachedProvider = new CachedSecretProvider(baseProvider, TimeSpan.FromM
 string secret = await cachedProvider.GetSecretValueAsync("ApiKey");
 ```
 
+**Choosing the duration.** The default is 45 minutes. Key Vault charges about $0.03 per 10,000 reads, so a longer one saves almost nothing, while a leaked secret you replace stays in use until the cache expires:
+
+| Duration   | Reads per month, per secret and instance | Longest use of a replaced secret |
+|------------|------------------------------------------|----------------------------------|
+| 45 minutes | About 960                                | 45 minutes                       |
+| 1 day      | About 30                                 | 24 hours                         |
+
+Set it with `CachedSecretProvider`, `WithCaching(duration)` or `options.SecretCacheDuration`.
+
 You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault.
 
 ### 3. Working with Certificates
@@ -169,7 +178,7 @@ await using var second = await stored.BuildAsync(); // Build() cannot read from 
 
 Notes:
 - Each builder uses its own credential, so one application can read several databases with different identities.
-- Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires.
+- Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires; `AddSecureSqlConnection` recovers on its own.
 - `WithAlwaysEncrypted()` equals `Column Encryption Setting=Enabled`. Without it, the connection string decides.
 - If you set both sources, the direct connection string wins and a warning is logged.
 - `Authentication=Active Directory ...` in the connection string works without installing another package.
@@ -228,6 +237,7 @@ public class PeopleRepository([FromKeyedServices("people")] ISecureSqlConnection
 ```
 
 - `AddSecureSqlConnection` turns on Always Encrypted. Set `EnableAlwaysEncrypted = false` to let the connection string decide.
+- **Password rotation**: if SQL Server rejects a cached login, `OpenAsync` reads the secret again and, if it changed, tries once more. It reads it at most every 30 seconds. `CreateAsync` returns a closed connection, so it cannot do this.
 - `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, always with the registered `ICredentialProvider`.
 - `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
 - Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.
@@ -313,6 +323,8 @@ var connection = await new SecureConnectionBuilder()
 - **SqlClient goes from 6 to 8.** Among [its changes](https://github.com/dotnet/SqlClient/blob/main/release-notes/8.0/8.0.0.md), waiting for a pooled connection now counts toward `Connect Timeout`, and `MultiSubnetFailover` is on by default.
 - **`SecureConnectionBuilder` no longer registers a credential for the whole process.** If other code relied on that, call `AlwaysEncryptedProvider.RegisterKeyVaultProvider`.
 - **Column encryption providers your application registers globally are not used by connections from this library**, except the ones built into SqlClient.
+- **Async methods have a single overload with an optional `CancellationToken`.** Calls compile unchanged. Your own `ISecretReader`, `ISecretManager` or `ICertificateProvider`, and mocks of them, need the new parameter.
+- **`ResiliencePipelineProvider` is now internal**, and the logger of every provider is optional. `KeyVaultCertificateProvider` accepts a custom pipeline only together with your own clients.
 - **Exception and log messages are in English.** Check any alert or test that looks for the Spanish text.
 
 ---

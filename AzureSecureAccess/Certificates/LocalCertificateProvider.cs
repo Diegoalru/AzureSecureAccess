@@ -22,8 +22,9 @@ public class LocalCertificateProvider : ICertificateProvider
         _logger = logger ?? NullLogger<LocalCertificateProvider>.Instance;
     }
 
-    public Task<X509Certificate2> GetCertificateAsync(string identifier)
+    public Task<X509Certificate2> GetCertificateAsync(string identifier, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         // identifier is ignored — the source was configured at construction time.
         // This keeps the interface uniform with KeyVaultCertificateProvider.
         if (!string.IsNullOrEmpty(identifier))

@@ -71,7 +71,7 @@ public class CancellationTests
                 await Task.Delay(Timeout.Infinite, ct);
                 return "never";
             });
-        inner.Setup(r => r.GetSecretValueAsync("s")).ReturnsAsync("value");
+        inner.Setup(r => r.GetSecretValueAsync("s", CancellationToken.None)).ReturnsAsync("value");
         using var provider = new CachedSecretProvider(inner.Object);
 
         var cancelled = provider.GetSecretValueAsync("s", cts.Token);
@@ -80,23 +80,5 @@ public class CancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
         Assert.Equal("value", await waiting);
-    }
-
-    [Fact]
-    public async Task LegacyReaderWithoutTokenOverload_StillWorks()
-    {
-        ISecretReader reader = new LegacyReader();
-        using var cts = new CancellationTokenSource();
-
-        Assert.Equal("s", await reader.GetSecretValueAsync("s", cts.Token));
-
-        await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.GetSecretValueAsync("s", cts.Token));
-    }
-
-    private sealed class LegacyReader : ISecretReader
-    {
-        public Task<string> GetSecretValueAsync(string secretName) => Task.FromResult(secretName);
-        public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion) => Task.FromResult(secretVersion);
     }
 }

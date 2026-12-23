@@ -20,7 +20,7 @@ public class SecureConnectionBuilderIntegrationTests(SqlServerTestcontainerFixtu
         var connectionString = fixture.Container.GetConnectionString() + ";Column Encryption Setting=Enabled";
 
         var reader = new Mock<ISecretReader>();
-        reader.Setup(r => r.GetSecretValueAsync("sql")).ReturnsAsync(connectionString);
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync(connectionString);
         var credential = new Mock<ICredentialProvider>();
         credential.Setup(c => c.GetCredential()).Returns(Mock.Of<TokenCredential>());
 
@@ -38,6 +38,6 @@ public class SecureConnectionBuilderIntegrationTests(SqlServerTestcontainerFixtu
             Assert.Equal(42, await command.ExecuteScalarAsync());
         }
 
-        reader.Verify(r => r.GetSecretValueAsync("sql"), Times.Once);
+        reader.Verify(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()), Times.Once);
     }
 }

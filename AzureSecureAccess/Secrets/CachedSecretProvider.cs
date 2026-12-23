@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,6 +11,8 @@ namespace AzureSecureAccess.Secrets;
 /// </summary>
 public class CachedSecretProvider : ISecretReader, IDisposable
 {
+    private static readonly TimeSpan MinRefreshInterval = TimeSpan.FromSeconds(30);
+
     private readonly IMemoryCache _cache;
     private readonly bool _ownsCache;
     private readonly TimeSpan _cacheDuration;
@@ -21,12 +24,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     // be in flight, and without a wait handle there is nothing to release.
     private readonly ConcurrentDictionary<CacheKey, SemaphoreSlim> _locks = new();
 
-    public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null)
-        : this(inner, cacheDuration, NullLogger<CachedSecretProvider>.Instance)
-    {
-    }
-
-    public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration, ILogger<CachedSecretProvider> logger)
+    public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null, ILogger<CachedSecretProvider>? logger = null)
         : this(inner, new MemoryCache(new MemoryCacheOptions()), cacheDuration, logger)
     {
         _ownsCache = true;
@@ -40,7 +38,8 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     ///     credentials; different vaults never mix. Any other <see cref="ISecretReader" /> only shares entries with
     ///     instances that wrap the same object.
     /// </remarks>
-    public CachedSecretProvider(ISecretReader inner, IMemoryCache cache, TimeSpan? cacheDuration, ILogger<CachedSecretProvider> logger)
+    public CachedSecretProvider(ISecretReader inner, IMemoryCache cache, TimeSpan? cacheDuration = null,
+        ILogger<CachedSecretProvider>? logger = null)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         _source = GetSource(inner);
@@ -59,42 +58,54 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public Task<string> GetSecretValueAsync(string secretName)
-        => GetSecretValueAsync(secretName, CancellationToken.None);
+    /// <summary>
+    ///     Replaceable in tests.
+    /// </summary>
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
-    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
-        => GetOrFetchAsync(secretName, null, cancellationToken);
+    public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
+        => GetOrFetchAsync(secretName, null, null, cancellationToken);
 
-    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
-        => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
+    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
+        => GetOrFetchAsync(secretName, secretVersion, null, cancellationToken);
 
-    public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
-        => GetOrFetchAsync(secretName, secretVersion, cancellationToken);
+    /// <summary>
+    ///     Reads the secret again because the given value was rejected by whoever uses it.
+    /// </summary>
+    /// <remarks>
+    ///     Returns the same value when it was read less than 30 seconds ago, so a wrong secret does not turn every
+    ///     failure into a call to Key Vault.
+    /// </remarks>
+    internal Task<string> RefreshAsync(string secretName, string rejectedValue, CancellationToken cancellationToken)
+        => GetOrFetchAsync(secretName, null, rejectedValue, cancellationToken);
 
-    private async Task<string> GetOrFetchAsync(string secretName, string? secretVersion, CancellationToken cancellationToken)
+    private async Task<string> GetOrFetchAsync(string secretName, string? secretVersion, string? rejectedValue,
+        CancellationToken cancellationToken)
     {
         var versionLabel = secretVersion ?? "latest";
         var cacheKey = new CacheKey(_source, secretName, secretVersion);
 
-        if (_cache.TryGetValue(cacheKey, out string? cachedValue))
+        if (TryGetCached(cacheKey, rejectedValue, out var cachedValue))
         {
             _logger.LogDebug("Cache HIT for secret '{SecretName}' (version: {SecretVersion}).", secretName, versionLabel);
-            return cachedValue!;
+            return cachedValue;
         }
 
         var secretLock = _locks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
         await secretLock.WaitAsync(cancellationToken);
         try
         {
-            if (_cache.TryGetValue(cacheKey, out cachedValue))
+            if (TryGetCached(cacheKey, rejectedValue, out cachedValue))
             {
-                return cachedValue!;
+                return cachedValue;
             }
 
             _logger.LogInformation("Cache MISS for secret '{SecretName}' (version: {SecretVersion}). Reading it from the source.",
                 secretName, versionLabel);
 
-            var value = await _inner.ReadAsync(secretName, secretVersion, cancellationToken);
+            var value = secretVersion is null
+                ? await _inner.GetSecretValueAsync(secretName, cancellationToken)
+                : await _inner.GetSecretVersionValueAsync(secretName, secretVersion, cancellationToken);
             if (value == null)
             {
                 throw new InvalidOperationException(secretVersion is null
@@ -102,7 +113,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                     : $"Secret '{secretName}' version '{secretVersion}' returned null.");
             }
 
-            _cache.Set(cacheKey, value, _cacheDuration);
+            _cache.Set(cacheKey, new CacheEntry(value, Clock.GetTimestamp()), _cacheDuration);
             _logger.LogDebug("Cached secret '{SecretName}' (version: {SecretVersion}) for {Duration}.",
                 secretName, versionLabel, _cacheDuration);
 
@@ -114,12 +125,31 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         }
     }
 
+    private bool TryGetCached(CacheKey key, string? rejectedValue, [NotNullWhen(true)] out string? value)
+    {
+        value = null;
+        if (!_cache.TryGetValue(key, out CacheEntry? entry) || entry is null)
+            return false;
+        if (entry.Value == rejectedValue && Clock.GetElapsedTime(entry.ReadAt) >= MinRefreshInterval)
+            return false;
+
+        value = entry.Value;
+        return true;
+    }
+
     private static object GetSource(ISecretReader reader) => reader switch
     {
         KeyVaultSecretProvider { VaultUri: { } vaultUri } => vaultUri,
         CachedSecretProvider cached => cached._source,
         _ => reader
     };
+
+    // Not a record: its generated ToString would include the secret.
+    private sealed class CacheEntry(string value, long readAt)
+    {
+        public string Value { get; } = value;
+        public long ReadAt { get; } = readAt;
+    }
 
     private sealed record CacheKey(object Source, string SecretName, string? SecretVersion);
 }

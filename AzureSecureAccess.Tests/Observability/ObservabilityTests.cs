@@ -63,7 +63,7 @@ public class ObservabilityTests
         var secretName = "CachedSecret";
         var secretValue = "Value";
         
-        mockInner.Setup(x => x.GetSecretValueAsync(secretName)).ReturnsAsync(secretValue);
+        mockInner.Setup(x => x.GetSecretValueAsync(secretName, It.IsAny<CancellationToken>())).ReturnsAsync(secretValue);
         
         using var provider = new CachedSecretProvider(mockInner.Object, TimeSpan.FromMinutes(5), mockLogger.Object);
 

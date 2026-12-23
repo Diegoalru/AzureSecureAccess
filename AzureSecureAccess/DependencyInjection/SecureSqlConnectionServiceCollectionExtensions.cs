@@ -6,6 +6,8 @@ using AzureSecureAccess.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 // Conventional namespace, so the methods show up without an extra using.
@@ -68,6 +70,7 @@ public static class SecureSqlConnectionServiceCollectionExtensions
 
         var credential = options.AlwaysEncryptedCredential?.GetCredential() ?? services.GetRequiredService<SharedCredential>().Value;
         var createProvider = services.GetRequiredService<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>();
-        return new SecureSqlConnectionFactory(options, secretReader, new EncryptedConnectionFactory(createProvider(credential)));
+        return new SecureSqlConnectionFactory(options, secretReader, new EncryptedConnectionFactory(createProvider(credential)),
+            services.GetService<ILogger<SecureSqlConnectionFactory>>() ?? NullLogger<SecureSqlConnectionFactory>.Instance);
     }
 }

@@ -23,64 +23,49 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     private readonly ResiliencePipeline _resiliencePipeline;
     private readonly ILogger<KeyVaultCertificateProvider> _logger;
 
-    public KeyVaultCertificateProvider(string keyVaultName, TokenCredential credential)
-        : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, ResiliencePipelineProvider.GetKeyVaultPipeline(), NullLogger<KeyVaultCertificateProvider>.Instance)
-    {
-    }
-
     public KeyVaultCertificateProvider(string keyVaultName, TokenCredential credential,
-        ResiliencePipeline resiliencePipeline)
-        : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, resiliencePipeline, NullLogger<KeyVaultCertificateProvider>.Instance)
+        ILogger<KeyVaultCertificateProvider>? logger = null)
+        : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, logger)
     {
     }
 
+    /// <summary>
+    ///     Uses the full vault address, e.g. for sovereign clouds.
+    /// </summary>
     public KeyVaultCertificateProvider(Uri vaultUri, TokenCredential credential,
-        ResiliencePipeline resiliencePipeline)
-        : this(vaultUri, credential, resiliencePipeline, NullLogger<KeyVaultCertificateProvider>.Instance)
-    {
-    }
-
-    public KeyVaultCertificateProvider(Uri vaultUri, TokenCredential credential,
-        ResiliencePipeline resiliencePipeline, ILogger<KeyVaultCertificateProvider> logger)
+        ILogger<KeyVaultCertificateProvider>? logger = null)
         : this(new CertificateClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new CertificateClientOptions())),
             new SecretClient(vaultUri, credential, ResiliencePipelineProvider.WithoutSdkRetries(new SecretClientOptions())),
-            resiliencePipeline, logger)
+            ResiliencePipelineProvider.GetKeyVaultPipeline(), logger)
     {
     }
 
+    /// <summary>
+    ///     Uses your own clients. Without a pipeline, retries are governed by the <c>Retry</c> options of each client.
+    /// </summary>
+    /// <remarks>
+    ///     When passing a pipeline, set <c>Retry.MaxRetries = 0</c> on the clients; otherwise the attempts of both layers
+    ///     multiply.
+    /// </remarks>
     public KeyVaultCertificateProvider(CertificateClient certificateClient, SecretClient secretClient,
-        ResiliencePipeline resiliencePipeline)
-        : this(certificateClient, secretClient, resiliencePipeline, NullLogger<KeyVaultCertificateProvider>.Instance)
-    {
-    }
-
-    public KeyVaultCertificateProvider(CertificateClient certificateClient, SecretClient secretClient,
-        ResiliencePipeline resiliencePipeline, ILogger<KeyVaultCertificateProvider> logger)
+        ResiliencePipeline? resiliencePipeline = null, ILogger<KeyVaultCertificateProvider>? logger = null)
     {
         _certificateClient = certificateClient ?? throw new ArgumentNullException(nameof(certificateClient));
         _secretClient = secretClient ?? throw new ArgumentNullException(nameof(secretClient));
-        _resiliencePipeline = resiliencePipeline ?? throw new ArgumentNullException(nameof(resiliencePipeline));
+        _resiliencePipeline = resiliencePipeline ?? ResiliencePipeline.Empty;
         _logger = logger ?? NullLogger<KeyVaultCertificateProvider>.Instance;
     }
 
     /// <summary>
     ///     Gets a certificate by name. Downloads the full certificate with a private key.
     /// </summary>
-    public Task<X509Certificate2> GetCertificateAsync(string identifier)
-        => DownloadCertificateWithPrivateKeyAsync(identifier, CancellationToken.None);
-
-    /// <inheritdoc cref="GetCertificateAsync(string)" />
-    public Task<X509Certificate2> GetCertificateAsync(string identifier, CancellationToken cancellationToken)
+    public Task<X509Certificate2> GetCertificateAsync(string identifier, CancellationToken cancellationToken = default)
         => DownloadCertificateWithPrivateKeyAsync(identifier, cancellationToken);
 
     /// <summary>
     ///     Gets certificate metadata (public key only) from Key Vault.
     /// </summary>
-    public Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName)
-        => GetCertificateMetadataAsync(certificateName, CancellationToken.None);
-
-    /// <inheritdoc cref="GetCertificateMetadataAsync(string)" />
-    public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName, CancellationToken cancellationToken)
+    public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName, CancellationToken cancellationToken = default)
     {
         _logger.LogDebug("Reading metadata of certificate '{CertificateName}' from '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
@@ -120,11 +105,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     /// <summary>
     ///     Downloads the full certificate (with a private key) from Key Vault.
     /// </summary>
-    public Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName)
-        => DownloadCertificateWithPrivateKeyAsync(certificateName, CancellationToken.None);
-
-    /// <inheritdoc cref="DownloadCertificateWithPrivateKeyAsync(string)" />
-    public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName, CancellationToken cancellationToken)
+    public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName, CancellationToken cancellationToken = default)
     {
         _logger.LogDebug("Downloading certificate '{CertificateName}' with its private key from '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
