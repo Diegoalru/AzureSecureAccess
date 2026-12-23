@@ -73,3 +73,10 @@ jobs:
           dotnet run | tee demo.log
           grep -q "Your application reads:  Migraine" demo.log
           grep -q "SQL Server stores:       0x" demo.log
+      - name: The sample API still works
+        working-directory: samples/PatientsApi
+        run: |
+          dotnet build -c Release
+          dotnet run -c Release --no-build &
+          curl -sS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:5080
+          ./check.sh http://localhost:5080

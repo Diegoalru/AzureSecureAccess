@@ -40,6 +40,8 @@ dotnet run
 docker compose down
 ```
 
+[The sample API](https://github.com/Diegoalru/AzureSecureAccess/tree/master/samples/PatientsApi) is closer to a real application: ASP.NET Core, Entity Framework Core and managed identity.
+
 ---
 
 ## 🎯 When to use it
