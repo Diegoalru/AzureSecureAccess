@@ -16,14 +16,19 @@ internal sealed class EncryptedConnectionFactory(SqlColumnEncryptionKeyStoreProv
 
     internal SqlConnection Create(string connectionString, bool enableAlwaysEncrypted)
     {
-        if (enableAlwaysEncrypted)
-            connectionString = new SqlConnectionStringBuilder(connectionString)
+        var connection = new SqlConnection();
+        Configure(connection, connectionString, enableAlwaysEncrypted);
+        return connection;
+    }
+
+    internal void Configure(SqlConnection connection, string connectionString, bool enableAlwaysEncrypted)
+    {
+        connection.ConnectionString = enableAlwaysEncrypted
+            ? new SqlConnectionStringBuilder(connectionString)
             {
                 ColumnEncryptionSetting = SqlConnectionColumnEncryptionSetting.Enabled
-            }.ConnectionString;
-
-        var connection = new SqlConnection(connectionString);
+            }.ConnectionString
+            : connectionString;
         connection.RegisterColumnEncryptionKeyStoreProvidersOnConnection(_providers);
-        return connection;
     }
 }

@@ -112,3 +112,35 @@ var diagnosis = (string?)await command.ExecuteScalarAsync();
 
 Values for encrypted columns always travel as parameters, with the exact type and length of the column. A value written
 inside the SQL text fails, because the server cannot encrypt it.
+
+If something fails, replace `OpenAsync()` with `DiagnoseAsync()` and print the result: it says what is missing.
+
+## Rotating the master key
+
+Needs version 2.3.0 or later. Replaces the Key Vault key, e.g. because your policy asks for it. The data is not encrypted again, and the application
+keeps working all the time.
+
+1. Create a new version of the key, or another key, as in step 1. Give both identities the same permissions on it.
+   Whoever runs the rotation also needs `unwrapKey` on the old one.
+2. Create the script, review it and run it in the database. From then on, both keys work:
+
+   ```csharp
+   await using var connection = new SqlConnection("Server=...;Database=...;Authentication=Active Directory Default");
+   await connection.OpenAsync();
+
+   var newKeyId = new Uri("https://my-keyvault.vault.azure.net/keys/always-encrypted/<new version>");
+   Console.WriteLine(await AlwaysEncryptedKeys.CreateRotationScriptAsync(connection, credential, newKeyId, "ColumnMasterKey2"));
+   ```
+
+3. Check that every application can use the new key.
+4. Create the second script and run it. It removes the old key from the database, after checking that no data depends on it:
+
+   ```csharp
+   Console.WriteLine(await AlwaysEncryptedKeys.CreateRotationCleanupScriptAsync(connection, credential));
+   ```
+
+> **Keep the old key in Key Vault** while there are backups of the database from before the rotation. Without it, they
+> cannot be read.
+
+This does not change the column encryption key. If that one leaked, create another and encrypt the data again with the
+SSMS wizard or PowerShell.

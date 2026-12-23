@@ -19,7 +19,7 @@ GitHub runs the same checks on every pull request. It also fails when:
 - there is any compiler warning;
 - a public member has no documentation;
 - the public API of the last version changes in a way that breaks existing code;
-- `CHANGELOG.md` has no section for the version in the project file.
+- `CHANGELOG.md` has no section for the version in `Package.props`.
 
 ## Style
 

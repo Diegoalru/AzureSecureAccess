@@ -17,14 +17,19 @@ internal sealed class KeyVaultConnectionSource(
     private const int LoginFailed = 18456;
 
     internal async Task<SqlConnection> CreateAsync(CancellationToken cancellationToken)
-        => Create(await secretReader.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false));
+    {
+        var connection = new SqlConnection();
+        Configure(connection, await secretReader.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false));
+        return connection;
+    }
 
-    internal async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
+    internal async Task OpenAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
         var connectionString = await secretReader.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false);
+        Configure(connection, connectionString);
         try
         {
-            return await Create(connectionString).OpenOrDisposeAsync(cancellationToken).ConfigureAwait(false);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (SqlException ex) when (ex.Number == LoginFailed)
         {
@@ -36,15 +41,16 @@ internal sealed class KeyVaultConnectionSource(
 
             logger.LogWarning("SQL Server rejected the cached login. Trying again with the current value of secret '{SecretName}'.",
                 secretName);
-            return await Create(current).OpenOrDisposeAsync(cancellationToken).ConfigureAwait(false);
+            Configure(connection, current);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private SqlConnection Create(string connectionString)
+    private void Configure(SqlConnection connection, string connectionString)
     {
         try
         {
-            return connections.Create(connectionString, enableAlwaysEncrypted);
+            connections.Configure(connection, connectionString, enableAlwaysEncrypted);
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         {

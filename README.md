@@ -214,21 +214,39 @@ string sql = AlwaysEncryptedKeys.CreateScript(
 
 [The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) covers the whole path: the key, the permissions, the table and the first query.
 
-#### Entity Framework Core
+#### Finding what is missing
 
-Give the context an open connection. Encrypted columns work as any other; filter only by those with deterministic encryption:
+An encrypted query needs a login, permissions in the database and access to the key. This checks them all:
 
 ```csharp
-await using var connection = await builder.OpenAsync(); // Or ISecureSqlConnectionFactory
-await using var context = new AppDbContext(
-    new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connection).Options);
+Console.WriteLine(await stored.DiagnoseAsync()); // Or ISecureSqlConnectionFactory
 ```
 
-Set the exact length of encrypted columns, e.g. with `[MaxLength(100)]`: Always Encrypted rejects parameters of another size. Migrations do not create the encryption keys.
+```text
+OK      Open the connection
+OK      Always Encrypted is on
+FAILED  See the definitions of the encryption keys: The user has no permission. Run in the database: GRANT VIEW ANY ...
+```
+
+The report holds no secrets, but it names servers, users and keys: write it to your logs, not to your users.
+
+#### Rotating the master key
+
+`AlwaysEncryptedKeys.CreateRotationScriptAsync` replaces the Key Vault key without encrypting the data again or stopping the application. [The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md#rotating-the-master-key) shows the steps.
+
+#### Entity Framework Core
+
+With the [AzureSecureAccess.EntityFrameworkCore](https://www.nuget.org/packages/AzureSecureAccess.EntityFrameworkCore) package, a context is registered in one line and used as any other:
+
+```csharp
+builder.Services.AddSecureDbContext<AppDbContext>(options => options.ConnectionStringSecretName = "SqlConnectionString");
+```
+
+Set the exact length of encrypted columns, e.g. with `[MaxLength(100)]`: Always Encrypted rejects parameters of another size. Filter only by those with deterministic encryption.
 
 #### Connections created by other code
 
-An ORM or another library may create its own `SqlConnection`. For those, register Key Vault for the whole process:
+An ORM or another library may create its own `SqlConnection`. If you can open it yourself, call `OpenConnectionAsync(connection)` of `ISecureSqlConnectionFactory`. Otherwise, register Key Vault for the whole process:
 
 ```csharp
 AlwaysEncryptedProvider.RegisterKeyVaultProvider(new DefaultCredentialProvider().GetCredential());
@@ -356,7 +374,8 @@ var connection = await new SecureConnectionBuilder()
 |---------------------------|-----------------------------------------------------------------------------|
 | `SecureConnectionBuilder` | Fluent API to build SQL connections with encryption + Key Vault integration |
 | `ISecureSqlConnectionFactory` | Creates or opens connections configured with `AddSecureSqlConnection` |
-| `AlwaysEncryptedKeys`     | Creates the SQL that prepares a database for Always Encrypted              |
+| `AlwaysEncryptedKeys`     | Creates the SQL that prepares a database for Always Encrypted and rotates its master key |
+| `SqlConnectionDiagnosis`  | Result of `DiagnoseAsync`: what works and what is missing |
 | `AlwaysEncryptedProvider` | Registers Key Vault for connections created by other code |
 
 ---

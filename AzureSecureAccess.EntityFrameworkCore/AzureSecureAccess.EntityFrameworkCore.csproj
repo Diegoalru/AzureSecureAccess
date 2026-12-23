@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <Import Project="..\Package.props" />
+
+    <PropertyGroup>
+        <PackageId>AzureSecureAccess.EntityFrameworkCore</PackageId>
+        <Title>AzureSecureAccess.EntityFrameworkCore</Title>
+        <Description>Entity Framework Core for AzureSecureAccess: contexts that connect to SQL Server with Always Encrypted, keeping the connection string and the column master key in Azure Key Vault.</Description>
+        <PackageTags>AlwaysEncrypted;SqlServer;EntityFrameworkCore;EFCore;Azure;KeyVault;Encryption</PackageTags>
+        <!-- Checks that both frameworks offer the same. Add the baseline version once the first one is published. -->
+        <EnablePackageValidation>true</EnablePackageValidation>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The oldest supported version. Applications can use a newer one. -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\AzureSecureAccess\AzureSecureAccess.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+</Project>

@@ -8,12 +8,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <!-- In your application: dotnet add package AzureSecureAccess -->
-        <ProjectReference Include="..\..\AzureSecureAccess\AzureSecureAccess.csproj" />
+        <!-- In your application: dotnet add package AzureSecureAccess.EntityFrameworkCore -->
+        <ProjectReference Include="..\..\AzureSecureAccess.EntityFrameworkCore\AzureSecureAccess.EntityFrameworkCore.csproj" />
     </ItemGroup>
 
     <ItemGroup>

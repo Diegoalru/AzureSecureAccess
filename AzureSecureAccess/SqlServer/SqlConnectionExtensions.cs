@@ -4,11 +4,14 @@ namespace AzureSecureAccess.SqlServer;
 
 internal static class SqlConnectionExtensions
 {
-    internal static async Task<SqlConnection> OpenOrDisposeAsync(this SqlConnection connection, CancellationToken cancellationToken)
+    /// <summary>
+    ///     Opens the connection and returns it, or disposes it if it cannot be opened.
+    /// </summary>
+    internal static async Task<SqlConnection> OpenOrDisposeAsync(this SqlConnection connection, Func<SqlConnection, Task> open)
     {
         try
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await open(connection).ConfigureAwait(false);
             return connection;
         }
         catch

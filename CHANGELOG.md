@@ -2,6 +2,20 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.3.0
+
+Compatible with 2.2.0: no code changes are needed to upgrade.
+
+### Added
+- New package, [AzureSecureAccess.EntityFrameworkCore](https://www.nuget.org/packages/AzureSecureAccess.EntityFrameworkCore): `AddSecureDbContext` registers an Entity Framework Core context in one line. `UseSqlServer` also accepts an `ISecureSqlConnectionFactory`, for factories and pools.
+- `DiagnoseAsync`, in `SecureConnectionBuilder` and `ISecureSqlConnectionFactory`, checks the connection, the permissions and the access to the keys, and says what is missing.
+- `AlwaysEncryptedKeys.CreateRotationScriptAsync` and `CreateRotationCleanupScriptAsync` replace the column master key without encrypting the data again.
+- `ISecureSqlConnectionFactory.OpenConnectionAsync` opens a connection created by other code.
+- [A sample API](https://github.com/Diegoalru/AzureSecureAccess/tree/master/samples/PatientsApi) with ASP.NET Core and managed identity.
+
+### Fixed
+- The setup guide now grants the permissions to see the encryption keys, which Azure SQL does not give by default.
+
 ## 2.2.0
 
 Compatible with 2.1.0: no code changes are needed to upgrade.

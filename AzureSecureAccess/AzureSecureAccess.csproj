@@ -1,39 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <PropertyGroup>
-        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
+    <Import Project="..\Package.props" />
 
-        <!-- Package information -->
+    <PropertyGroup>
         <PackageId>AzureSecureAccess</PackageId>
         <Title>AzureSecureAccess</Title>
-        <Authors>Diego Alonso Rubí Salas</Authors>
         <Description>Connect to SQL Server with Always Encrypted, keeping the connection string and the column master key in Azure Key Vault. Joins Azure identity, Key Vault secrets and certificates, and SqlClient behind one API, with caching, retries, structured logging and dependency injection.</Description>
         <PackageTags>AlwaysEncrypted;SqlServer;SqlClient;Azure;KeyVault;Secrets;Certificates;Identity;Encryption</PackageTags>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
-        <PackageProjectUrl>https://github.com/Diegoalru/AzureSecureAccess</PackageProjectUrl>
-        <RepositoryUrl>https://github.com/Diegoalru/AzureSecureAccess</RepositoryUrl>
-        <RepositoryType>git</RepositoryType>
-
-        <!-- Nuget -->
-        <PackageReleaseNotes>https://github.com/Diegoalru/AzureSecureAccess/blob/master/CHANGELOG.md</PackageReleaseNotes>
         <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
         <EnablePackageValidation>true</EnablePackageValidation>
         <PackageValidationBaselineVersion>2.2.0</PackageValidationBaselineVersion>
-        <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageIcon>icon.png</PackageIcon>
-
-        <!-- Ships IntelliSense docs. -->
-        <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <!-- CA2007: every await needs ConfigureAwait(false), or blocking calls from desktop apps deadlock.
-             CS1591: every public member needs documentation. -->
-        <WarningsAsErrors>$(WarningsAsErrors);CA2007;CS1591</WarningsAsErrors>
-        <!-- Symbols travel inside the assembly, linked to the sources on GitHub. -->
-        <DebugType>embedded</DebugType>
-        <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
-
-        <Version>2.2.0</Version>
     </PropertyGroup>
 
     <ItemGroup>
@@ -57,7 +33,6 @@
         <None Include="..\README.md" Pack="true" PackagePath="\">
             <Link>README.md</Link>
         </None>
-        <None Include="..\icon.png" Pack="true" PackagePath="\" Link="icon.png" />
     </ItemGroup>
 
     <ItemGroup>

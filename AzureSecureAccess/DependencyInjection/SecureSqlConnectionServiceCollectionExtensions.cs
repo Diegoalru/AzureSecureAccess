@@ -82,7 +82,7 @@ public static class SecureSqlConnectionServiceCollectionExtensions
 
         var credential = options.AlwaysEncryptedCredential?.GetCredential() ?? services.GetRequiredService<SharedCredential>().Value;
         var createProvider = services.GetRequiredService<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>();
-        return new SecureSqlConnectionFactory(options, secretReader, new EncryptedConnectionFactory(createProvider(credential)),
+        return new SecureSqlConnectionFactory(options, secretReader, () => createProvider(credential),
             services.GetService<ILogger<SecureSqlConnectionFactory>>() ?? NullLogger<SecureSqlConnectionFactory>.Instance);
     }
 

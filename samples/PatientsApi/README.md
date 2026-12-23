@@ -50,6 +50,8 @@ Every start creates the database again. To finish: `docker compose -f ../AlwaysE
 Outside development, the API uses the managed identity of the Azure service that hosts it. In development it uses your
 own, from `az login`; there, write `Active Directory Default` in the connection string.
 
+If the database is not ready, the log says at startup what is missing, e.g. a permission.
+
 Tried on Azure App Service (Linux, free plan) with a system-assigned identity and Azure SQL, in both ways.
 `./check.sh https://my-app.azurewebsites.net` checks yours. While it is a sample, allow only your own address in the
 access restrictions of the web app.
@@ -57,5 +59,5 @@ access restrictions of the web app.
 ## Files
 
 - [Program.cs](Program.cs): configuration and requests.
-- [PatientsDatabase.cs](PatientsDatabase.cs): joins the library with Entity Framework Core.
+- [PatientsContext.cs](PatientsContext.cs): the Entity Framework Core context, as in any other application.
 - [LocalDatabase.cs](LocalDatabase.cs): only to run without Azure. Your application does not need it.

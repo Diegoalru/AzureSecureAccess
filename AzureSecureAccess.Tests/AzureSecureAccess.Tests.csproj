@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
@@ -25,6 +25,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\AzureSecureAccess\AzureSecureAccess.csproj" />
+        <ProjectReference Include="..\AzureSecureAccess.EntityFrameworkCore\AzureSecureAccess.EntityFrameworkCore.csproj" />
     </ItemGroup>
 
 </Project>

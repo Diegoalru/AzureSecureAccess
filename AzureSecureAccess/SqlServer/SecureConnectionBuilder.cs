@@ -192,10 +192,20 @@ public class SecureConnectionBuilder
         if (_connectionString is not null)
         {
             LogDirectConnectionString(logger);
-            return await CreateConnection(_connectionString).OpenOrDisposeAsync(cancellationToken).ConfigureAwait(false);
+            return await CreateConnection(_connectionString)
+                .OpenOrDisposeAsync(connection => connection.OpenAsync(cancellationToken)).ConfigureAwait(false);
         }
 
-        return await GetKeyVaultSource(logger).OpenAsync(cancellationToken).ConfigureAwait(false);
+        var source = GetKeyVaultSource(logger);
+        return await new SqlConnection()
+            .OpenOrDisposeAsync(connection => source.OpenAsync(connection, cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc cref="ISecureSqlConnectionFactory.DiagnoseAsync" />
+    public Task<SqlConnectionDiagnosis> DiagnoseAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureConfigured(CreateLogger());
+        return SqlConnectionDiagnosis.RunAsync(OpenAsync, () => KeyStoreProviderFactory(_credential!), cancellationToken);
     }
 
     private ILogger<SecureConnectionBuilder> CreateLogger()

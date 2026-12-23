@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using AzureSecureAccess.Authentication;
+using AzureSecureAccess.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,8 +19,7 @@ else
 }
 
 // Reads Database:ConnectionString, or Database:KeyVaultName and Database:ConnectionStringSecretName.
-builder.Services.AddSecureSqlConnection(options => builder.Configuration.GetSection("Database").Bind(options));
-builder.Services.AddSingleton<PatientsDatabase>();
+builder.Services.AddSecureDbContext<PatientsContext>(options => builder.Configuration.GetSection("Database").Bind(options));
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 
@@ -28,10 +28,15 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();
 
+// Says in the log what is missing, e.g. a permission, instead of waiting for the first request to fail.
+var diagnosis = await app.Services
+    .GetRequiredKeyedService<ISecureSqlConnectionFactory>(typeof(PatientsContext).FullName).DiagnoseAsync();
+if (!diagnosis.Succeeded)
+    app.Logger.LogError("The database is not ready:\n{Diagnosis}", diagnosis);
+
 // The sample has no sign-in: anyone who reaches it can read the data. Add authentication before storing real data.
-app.MapPost("/patients", async (NewPatient request, PatientsDatabase database, CancellationToken cancellationToken) =>
+app.MapPost("/patients", async (NewPatient request, PatientsContext context, CancellationToken cancellationToken) =>
 {
-    await using var context = await database.OpenAsync(cancellationToken);
     var patient = new Patient { Name = request.Name, NationalId = request.NationalId, Diagnosis = request.Diagnosis };
     context.Add(patient);
     try
@@ -47,16 +52,14 @@ app.MapPost("/patients", async (NewPatient request, PatientsDatabase database, C
     return Results.Created($"/patients/{patient.Id}", patient);
 });
 
-app.MapGet("/patients/{id:int}", async (int id, PatientsDatabase database, CancellationToken cancellationToken) =>
+app.MapGet("/patients/{id:int}", async (int id, PatientsContext context, CancellationToken cancellationToken) =>
 {
-    await using var context = await database.OpenAsync(cancellationToken);
     return await context.Patients.FindAsync([id], cancellationToken) is { } patient ? Results.Ok(patient) : Results.NotFound();
 });
 
 // A POST, because addresses end up in logs and the national id is confidential.
-app.MapPost("/patients/search", async (PatientSearch request, PatientsDatabase database, CancellationToken cancellationToken) =>
+app.MapPost("/patients/search", async (PatientSearch request, PatientsContext context, CancellationToken cancellationToken) =>
 {
-    await using var context = await database.OpenAsync(cancellationToken);
     var patient = await context.Patients.SingleOrDefaultAsync(p => p.NationalId == request.NationalId, cancellationToken);
     return patient is null ? Results.NotFound() : Results.Ok(patient);
 });
