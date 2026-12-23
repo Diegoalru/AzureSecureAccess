@@ -378,7 +378,7 @@ Each namespace answers a specific question:
 ### Unit Tests
 
 ```bash
-dotnet test --filter "Category!=SqlServerIntegration"
+dotnet test --filter-not-trait "Category=SqlServerIntegration"
 ```
 
 ### Integration Tests (Key Vault + Always Encrypted)
@@ -407,7 +407,7 @@ Provision a Key Vault + RSA key + app registration:
 Run integration tests:
 
 ```bash
-RUN_INTEGRATION_TESTS=true dotnet test -f net10.0 --filter "Category=SqlServerIntegration"
+RUN_INTEGRATION_TESTS=true dotnet test -f net10.0 --filter-trait "Category=SqlServerIntegration"
 ```
 
 `./run-tests.sh` loads these variables from a `.env` file (see `.env.example`).

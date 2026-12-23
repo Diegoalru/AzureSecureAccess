@@ -12,7 +12,7 @@ updates:
       azure:
         patterns: ["Azure.*"]
       tests:
-        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "Moq", "coverlet.collector", "Testcontainers*"]
+        patterns: ["xunit*", "Moq", "Testcontainers*"]
       dotnet:
         patterns: ["Microsoft.Extensions.*", "Microsoft.Bcl.*"]
     ignore:

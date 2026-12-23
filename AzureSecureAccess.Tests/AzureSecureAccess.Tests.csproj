@@ -12,20 +12,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="coverlet.collector" Version="10.1.1">
-          <PrivateAssets>all</PrivateAssets>
-          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
         <PackageReference Include="Moq" Version="4.21.0" />
         <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
-        <!-- mtp-off keeps the usual "dotnet test" filters working; the plain package needs the new test platform. -->
-        <PackageReference Include="xunit.v3.mtp-off" Version="4.0.4" />
-        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
-          <PrivateAssets>all</PrivateAssets>
-          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
+        <PackageReference Include="xunit.v3" Version="4.0.4" />
     </ItemGroup>
 
     <ItemGroup>

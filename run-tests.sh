@@ -22,8 +22,8 @@ fi
 
 if [ "${RUN_INTEGRATION_TESTS:-false}" = "true" ]; then
     echo "Running every test. Needs Docker and the Azure settings."
-    dotnet test AzureSecureAccess.sln
+    dotnet test --solution AzureSecureAccess.sln
 else
     echo "RUN_INTEGRATION_TESTS is not 'true'. Running unit tests only."
-    dotnet test AzureSecureAccess.sln --filter "Category!=SqlServerIntegration"
+    dotnet test --solution AzureSecureAccess.sln --filter-not-trait "Category=SqlServerIntegration"
 fi

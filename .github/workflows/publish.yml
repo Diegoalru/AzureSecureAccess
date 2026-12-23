@@ -40,7 +40,7 @@ jobs:
             exit 1
           fi
       - name: Unit tests on every target framework
-        run: dotnet test AzureSecureAccess.sln -c Release --filter "Category!=SqlServerIntegration"
+        run: dotnet test --solution AzureSecureAccess.sln -c Release --filter-not-trait "Category=SqlServerIntegration"
       - name: Pack
         run: |
           dotnet build AzureSecureAccess/AzureSecureAccess.csproj -c Release
