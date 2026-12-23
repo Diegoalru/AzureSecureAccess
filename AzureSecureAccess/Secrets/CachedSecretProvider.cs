@@ -73,12 +73,12 @@ public class CachedSecretProvider : ISecretReader, IDisposable
 
     private async Task<string> GetOrFetchAsync(string secretName, string? secretVersion, CancellationToken cancellationToken)
     {
-        var versionLabel = secretVersion ?? "actual";
+        var versionLabel = secretVersion ?? "latest";
         var cacheKey = new CacheKey(_source, secretName, secretVersion);
 
         if (_cache.TryGetValue(cacheKey, out string? cachedValue))
         {
-            _logger.LogDebug("Cache HIT para el secreto '{SecretName}' (versión: {SecretVersion}).", secretName, versionLabel);
+            _logger.LogDebug("Cache HIT for secret '{SecretName}' (version: {SecretVersion}).", secretName, versionLabel);
             return cachedValue!;
         }
 
@@ -91,19 +91,19 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                 return cachedValue!;
             }
 
-            _logger.LogInformation("Cache MISS para el secreto '{SecretName}' (versión: {SecretVersion}). Recuperando de la fuente.",
+            _logger.LogInformation("Cache MISS for secret '{SecretName}' (version: {SecretVersion}). Reading it from the source.",
                 secretName, versionLabel);
 
             var value = await _inner.ReadAsync(secretName, secretVersion, cancellationToken);
             if (value == null)
             {
                 throw new InvalidOperationException(secretVersion is null
-                    ? $"El secreto '{secretName}' retornó null."
-                    : $"El secreto '{secretName}' versión '{secretVersion}' retornó null.");
+                    ? $"Secret '{secretName}' returned null."
+                    : $"Secret '{secretName}' version '{secretVersion}' returned null.");
             }
 
             _cache.Set(cacheKey, value, _cacheDuration);
-            _logger.LogDebug("Secreto '{SecretName}' (versión: {SecretVersion}) guardado en caché por {Duration}.",
+            _logger.LogDebug("Cached secret '{SecretName}' (version: {SecretVersion}) for {Duration}.",
                 secretName, versionLabel, _cacheDuration);
 
             return value;

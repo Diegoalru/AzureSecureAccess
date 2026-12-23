@@ -7,7 +7,6 @@ public sealed class IntegrationTestSettings
     public string? ClientSecret { get; private set; }
     public string? KeyVaultName { get; private set; }
     public string? KeyId { get; private set; }
-    public bool KeepDatabase { get; private set; }
     public string SkipReason { get; private set; } = string.Empty;
 
     public bool ShouldRun { get; private set; }
@@ -31,9 +30,6 @@ public sealed class IntegrationTestSettings
             KeyVaultName = Environment.GetEnvironmentVariable("AZURE_KEYVAULT_NAME"),
             KeyId = Environment.GetEnvironmentVariable("AZURE_KEYVAULT_KEY_ID")
         };
-
-        var keepDb = Environment.GetEnvironmentVariable("AZURE_TESTS_KEEP_DB");
-        settings.KeepDatabase = string.Equals(keepDb, "true", StringComparison.OrdinalIgnoreCase);
 
         var runIntegration = Environment.GetEnvironmentVariable("RUN_INTEGRATION_TESTS");
         if (!string.Equals(runIntegration, "true", StringComparison.OrdinalIgnoreCase))

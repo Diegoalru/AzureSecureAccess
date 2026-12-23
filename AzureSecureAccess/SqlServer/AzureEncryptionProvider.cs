@@ -5,8 +5,13 @@ using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 namespace AzureSecureAccess.SqlServer;
 
 /// <summary>
-///     Registers the Azure Key Vault provider for Always Encrypted.
+///     Registers the Azure Key Vault provider for Always Encrypted for the whole process.
 /// </summary>
+/// <remarks>
+///     Meant for connections created by other code, e.g. an ORM. <see cref="SecureConnectionBuilder" /> and
+///     <see cref="ISecureSqlConnectionFactory" /> do not need it: they set the provider on each connection, which takes
+///     precedence over this one.
+/// </remarks>
 public static class AlwaysEncryptedProvider
 {
     private static readonly Registration Current = new(credential =>
@@ -50,8 +55,8 @@ public static class AlwaysEncryptedProvider
                 catch (InvalidOperationException ex)
                 {
                     throw new InvalidOperationException(
-                        "No se pudo registrar el proveedor de Azure Key Vault para Always Encrypted: la aplicación ya registró " +
-                        "sus propios proveedores y SqlClient solo permite hacerlo una vez.", ex);
+                        "Could not register the Azure Key Vault provider for Always Encrypted: the application already registered " +
+                        "its own providers and SqlClient allows that only once.", ex);
                 }
 
                 _isRegistered = true;

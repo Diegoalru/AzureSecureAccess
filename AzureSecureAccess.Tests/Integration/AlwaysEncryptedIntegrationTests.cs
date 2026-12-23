@@ -1,9 +1,13 @@
 using System.Data;
 using System.Security.Cryptography;
-using Azure.Identity;
+using Azure.Core;
+using AzureSecureAccess.Authentication;
 using AzureSecureAccess.SqlServer;
+using AzureSecureAccess.Tests.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace AzureSecureAccess.Tests.Integration;
 
@@ -12,181 +16,193 @@ namespace AzureSecureAccess.Tests.Integration;
 public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixture)
     : IClassFixture<SqlServerTestcontainerFixture>
 {
-    [AzureFact]
-    public async Task Roundtrip_EncryptedColumn_UsingAzureKeyVault()
+    private const string LocalKeyPath = "https://vault.vault.azure.net/keys/local/1";
+
+    [AzureTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Roundtrip_UsingAzureKeyVault(bool perConnection)
     {
         var settings = IntegrationTestSettings.LoadFromEnvironment();
-        var credential = new ClientSecretCredential(
-            settings.TenantId!,
-            settings.ClientId!,
-            settings.ClientSecret!);
+        var credentials = new ClientSecretCredentialProvider(settings.TenantId!, settings.ClientId!, settings.ClientSecret!);
+        var credential = credentials.GetCredential();
+        var connectionString = await CreateEncryptedDatabaseAsync(
+            new SqlColumnEncryptionAzureKeyVaultProvider(credential), settings.KeyId!);
 
-        AlwaysEncryptedProvider.RegisterKeyVaultProvider(credential);
-
-        var databaseName = $"AE_{Guid.NewGuid():N}";
-        var cmkName = $"CMK_{Guid.NewGuid():N}";
-        var cekName = $"CEK_{Guid.NewGuid():N}";
-        await CreateDatabaseAsync(databaseName);
-
-        try
+        if (perConnection)
         {
-            await CreateColumnMasterKeyAsync(databaseName, cmkName, settings.KeyId!);
-            await CreateColumnEncryptionKeyAsync(databaseName, cmkName, cekName, settings.KeyId!, credential);
-            await CreateEncryptedTableAsync(databaseName, cekName);
-
-            await InsertAndReadEncryptedValueAsync(databaseName);
+            await using var connection = new SecureConnectionBuilder()
+                .WithCredential(credentials)
+                .WithConnectionString(connectionString)
+                .WithAlwaysEncrypted()
+                .Build();
+            await connection.OpenAsync();
+            await AssertRoundtripAsync(connection);
         }
-        finally
+        else
         {
-            if (!settings.KeepDatabase)
+            AlwaysEncryptedProvider.RegisterKeyVaultProvider(credential);
+            await using var connection = new SqlConnection(connectionString + ";Column Encryption Setting=Enabled");
+            await connection.OpenAsync();
+            await AssertRoundtripAsync(connection);
+        }
+    }
+
+    [Fact]
+    public async Task Builder_EncryptsAndDecrypts_ReusingTheUnwrappedKeyProvider()
+    {
+        var keys = new LocalKeyStoreProvider();
+        var connectionString = await CreateEncryptedDatabaseAsync(keys, LocalKeyPath);
+        var builder = CreateBuilder(connectionString, keys).WithAlwaysEncrypted();
+
+        await using var connection = builder.Build();
+        await connection.OpenAsync();
+        await AssertRoundtripAsync(connection);
+
+        Assert.True(keys.Decryptions > 0);
+    }
+
+    [Fact]
+    public async Task Builder_WithoutAlwaysEncrypted_ReadsCiphertext()
+    {
+        var keys = new LocalKeyStoreProvider();
+        var connectionString = await CreateEncryptedDatabaseAsync(keys, LocalKeyPath);
+        await using (var writer = CreateBuilder(connectionString, keys).WithAlwaysEncrypted().Build())
+        {
+            await writer.OpenAsync();
+            await AssertRoundtripAsync(writer);
+        }
+
+        await using var connection = CreateBuilder(connectionString, keys).Build();
+        await connection.OpenAsync();
+
+        Assert.IsType<byte[]>(await ReadAsync(connection));
+    }
+
+    [Fact]
+    public async Task Builders_WithDifferentIdentities_DoNotShareKeys()
+    {
+        var allowed = new LocalKeyStoreProvider();
+        var connectionString = await CreateEncryptedDatabaseAsync(allowed, LocalKeyPath);
+        var allowedBuilder = CreateBuilder(connectionString, allowed).WithAlwaysEncrypted();
+        var deniedBuilder = CreateBuilder(connectionString, new LocalKeyStoreProvider()).WithAlwaysEncrypted();
+
+        await using (var connection = allowedBuilder.Build())
+        {
+            await connection.OpenAsync();
+            await AssertRoundtripAsync(connection);
+        }
+
+        // Same server, database and pool: the key unwrapped above must not leak into this connection.
+        await using (var connection = deniedBuilder.Build())
+        {
+            await connection.OpenAsync();
+            await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(connection));
+        }
+
+        await using (var connection = allowedBuilder.Build())
+        {
+            await connection.OpenAsync();
+            Assert.Equal(Value, await ReadAsync(connection));
+        }
+    }
+
+    [Fact]
+    public async Task KeyedFactories_OpenTwoDatabasesWithTheirOwnKeys()
+    {
+        var keysByCredential = new Dictionary<TokenCredential, LocalKeyStoreProvider>();
+        var collection = new ServiceCollection();
+        collection.AddSingleton<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>(c => keysByCredential[c]);
+        foreach (var name in new[] { "sales", "people" })
+        {
+            var credentials = CreateCredentialProvider();
+            var keys = keysByCredential[credentials.GetCredential()] = new LocalKeyStoreProvider();
+            var connectionString = await CreateEncryptedDatabaseAsync(keys, LocalKeyPath);
+            collection.AddSecureSqlConnection(name, o =>
             {
-                await DropEncryptedTableAsync(databaseName);
-                await DropColumnEncryptionKeyAsync(databaseName, cekName);
-                await DropColumnMasterKeyAsync(databaseName, cmkName);
-                await DropDatabaseAsync(databaseName);
-            }
+                o.ConnectionString = connectionString;
+                o.AlwaysEncryptedCredential = credentials;
+            });
         }
+
+        await using var services = collection.BuildServiceProvider();
+        await using var sales = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("sales").OpenAsync();
+        await using var people = await services.GetRequiredKeyedService<ISecureSqlConnectionFactory>("people").OpenAsync();
+
+        Assert.NotEqual(sales.Database, people.Database);
+        await AssertRoundtripAsync(sales);
+        await AssertRoundtripAsync(people);
     }
 
-    private async Task CreateDatabaseAsync(string databaseName)
+    private const string Value = "always-encrypted";
+
+    private static SecureConnectionBuilder CreateBuilder(string connectionString, SqlColumnEncryptionKeyStoreProvider keys) =>
+        new SecureConnectionBuilder { KeyStoreProviderFactory = _ => keys }
+            .WithCredential(CreateCredentialProvider())
+            .WithConnectionString(connectionString);
+
+    private static ICredentialProvider CreateCredentialProvider()
     {
-        await using var connection = await fixture.CreateOpenConnectionAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"CREATE DATABASE [{databaseName}];";
-        await command.ExecuteNonQueryAsync();
+        var credential = Mock.Of<TokenCredential>();
+        return Mock.Of<ICredentialProvider>(p => p.GetCredential() == credential);
     }
 
-    private async Task CreateColumnMasterKeyAsync(string databaseName, string cmkName, string keyId)
+    private static async Task AssertRoundtripAsync(SqlConnection connection)
     {
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-CREATE COLUMN MASTER KEY [{cmkName}]
-WITH (
-    KEY_STORE_PROVIDER_NAME = 'AZURE_KEY_VAULT',
-    KEY_PATH = '{keyId}'
-);";
-        await command.ExecuteNonQueryAsync();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = "INSERT INTO dbo.Demo (SecretValue) VALUES (@value);";
+        insert.Parameters.Add(new SqlParameter("@value", SqlDbType.NVarChar, 100) { Value = Value });
+        await insert.ExecuteNonQueryAsync();
+
+        Assert.Equal(Value, await ReadAsync(connection));
     }
 
-    private async Task CreateColumnEncryptionKeyAsync(
-        string databaseName,
-        string cmkName,
-        string cekName,
-        string keyId,
-        ClientSecretCredential credential)
+    private static async Task<object?> ReadAsync(SqlConnection connection)
     {
-        var cek = new byte[32];
-        RandomNumberGenerator.Fill(cek);
-
-        var provider = new SqlColumnEncryptionAzureKeyVaultProvider(credential);
-        var encryptedCek = provider.EncryptColumnEncryptionKey(
-            keyId,
-            "RSA_OAEP",
-            cek);
-
-        var hex = ToHex(encryptedCek);
-
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-CREATE COLUMN ENCRYPTION KEY [{cekName}]
-WITH VALUES (
-    COLUMN_MASTER_KEY = [{cmkName}],
-    ALGORITHM = 'RSA_OAEP',
-    ENCRYPTED_VALUE = 0x{hex}
-);";
-        await command.ExecuteNonQueryAsync();
+        await using var select = connection.CreateCommand();
+        select.CommandText = "SELECT TOP 1 SecretValue FROM dbo.Demo;";
+        return await select.ExecuteScalarAsync();
     }
 
-    private async Task CreateEncryptedTableAsync(string databaseName, string cekName)
+    /// <summary>
+    ///     The database goes away with the container.
+    /// </summary>
+    private async Task<string> CreateEncryptedDatabaseAsync(SqlColumnEncryptionKeyStoreProvider provider, string keyPath)
     {
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-CREATE TABLE dbo.AlwaysEncryptedDemo (
-    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-    SecretValue NVARCHAR(100) COLLATE Latin1_General_BIN2
-        ENCRYPTED WITH (
-            COLUMN_ENCRYPTION_KEY = [{cekName}],
-            ENCRYPTION_TYPE = DETERMINISTIC,
-            ALGORITHM = 'AEAD_AES_256_CBC_HMAC_SHA_256'
-        ) NOT NULL
-);";
-        await command.ExecuteNonQueryAsync();
-    }
+        var database = $"AE_{Guid.NewGuid():N}";
+        await using (var master = await fixture.CreateOpenConnectionAsync())
+            await ExecuteAsync(master, $"CREATE DATABASE [{database}];");
 
-    private async Task DropDatabaseAsync(string databaseName)
-    {
-        await using var connection = await fixture.CreateOpenConnectionAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-IF DB_ID(N'{databaseName}') IS NOT NULL
-BEGIN
-    ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{databaseName}];
-END";
-        await command.ExecuteNonQueryAsync();
-    }
+        var wrappedKey = Convert.ToHexString(
+            provider.EncryptColumnEncryptionKey(keyPath, "RSA_OAEP", RandomNumberGenerator.GetBytes(32)));
+        await using var connection = await fixture.CreateOpenConnectionAsync(database);
+        await ExecuteAsync(connection, $"""
+            CREATE COLUMN MASTER KEY CMK WITH (KEY_STORE_PROVIDER_NAME = 'AZURE_KEY_VAULT', KEY_PATH = '{keyPath}');
+            """);
+        await ExecuteAsync(connection, $"""
+            CREATE COLUMN ENCRYPTION KEY CEK
+            WITH VALUES (COLUMN_MASTER_KEY = CMK, ALGORITHM = 'RSA_OAEP', ENCRYPTED_VALUE = 0x{wrappedKey});
+            """);
+        await ExecuteAsync(connection, """
+            CREATE TABLE dbo.Demo (
+                Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                SecretValue NVARCHAR(100) COLLATE Latin1_General_BIN2 ENCRYPTED WITH (
+                    COLUMN_ENCRYPTION_KEY = CEK,
+                    ENCRYPTION_TYPE = DETERMINISTIC,
+                    ALGORITHM = 'AEAD_AES_256_CBC_HMAC_SHA_256') NOT NULL);
+            """);
 
-    private async Task InsertAndReadEncryptedValueAsync(string databaseName)
-    {
-        const string value = "always-encrypted";
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName, true);
-
-        await using (var insert = connection.CreateCommand())
+        return new SqlConnectionStringBuilder(fixture.Container.GetConnectionString())
         {
-            insert.CommandText = "INSERT INTO dbo.AlwaysEncryptedDemo (SecretValue) VALUES (@value);";
-            insert.Parameters.Add(new SqlParameter("@value", SqlDbType.NVarChar, 100) { Value = value });
-            await insert.ExecuteNonQueryAsync();
-        }
-
-        await using (var select = connection.CreateCommand())
-        {
-            select.CommandText = "SELECT SecretValue FROM dbo.AlwaysEncryptedDemo WHERE Id = 1;";
-            var result = (string?)await select.ExecuteScalarAsync();
-            Assert.Equal(value, result);
-        }
+            InitialCatalog = database,
+            TrustServerCertificate = true
+        }.ConnectionString;
     }
 
-    private async Task DropEncryptedTableAsync(string databaseName)
+    private static async Task ExecuteAsync(SqlConnection connection, string sql)
     {
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
         await using var command = connection.CreateCommand();
-        command.CommandText = @"
-IF OBJECT_ID(N'dbo.AlwaysEncryptedDemo', N'U') IS NOT NULL
-BEGIN
-    DROP TABLE dbo.AlwaysEncryptedDemo;
-END";
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
-    }
-
-    private async Task DropColumnEncryptionKeyAsync(string databaseName, string cekName)
-    {
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-IF EXISTS (SELECT 1 FROM sys.column_encryption_keys WHERE name = N'{cekName}')
-BEGIN
-    DROP COLUMN ENCRYPTION KEY [{cekName}];
-END";
-        await command.ExecuteNonQueryAsync();
-    }
-
-    private async Task DropColumnMasterKeyAsync(string databaseName, string cmkName)
-    {
-        await using var connection = await fixture.CreateOpenConnectionAsync(databaseName);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $@"
-IF EXISTS (SELECT 1 FROM sys.column_master_keys WHERE name = N'{cmkName}')
-BEGIN
-    DROP COLUMN MASTER KEY [{cmkName}];
-END";
-        await command.ExecuteNonQueryAsync();
-    }
-
-    private static string ToHex(byte[] data)
-    {
-        return Convert.ToHexString(data);
     }
 }

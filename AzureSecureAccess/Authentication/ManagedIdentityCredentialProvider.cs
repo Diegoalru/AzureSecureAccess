@@ -18,7 +18,7 @@ public class ManagedIdentityCredentialProvider(
     public TokenCredential GetCredential()
     {
         var id = identityId ?? ManagedIdentityId.SystemAssigned;
-        _logger.LogInformation("Utilizando Identidad Administrada para la autenticación (Id: {IdentityId}).", id);
+        _logger.LogInformation("Authenticating with a managed identity (Id: {IdentityId}).", id);
         return new ManagedIdentityCredential(id);
     }
 }

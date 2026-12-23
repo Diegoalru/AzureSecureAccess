@@ -46,7 +46,7 @@ public class CachedSecretProviderTests
         var exception =
             await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GetSecretValueAsync("missing"));
 
-        Assert.Contains("retornó null", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("returned null", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class CachedSecretProviderTests
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 provider.GetSecretVersionValueAsync("missing", "v1"));
 
-        Assert.Contains("retornó null", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("returned null", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

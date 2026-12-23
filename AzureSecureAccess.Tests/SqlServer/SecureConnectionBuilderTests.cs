@@ -189,6 +189,26 @@ public class SecureConnectionBuilderTests
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData(SqlAuthenticationMethod.ActiveDirectoryDefault)]
+    [InlineData(SqlAuthenticationMethod.ActiveDirectoryManagedIdentity)]
+    [InlineData(SqlAuthenticationMethod.ActiveDirectoryServicePrincipal)]
+    public void EntraIdAuthentication_WorksWithoutInstallingAnotherPackage(SqlAuthenticationMethod method)
+        => Assert.NotNull(SqlAuthenticationProvider.GetProvider(method));
+
+    [Fact]
+    public void WithAlwaysEncrypted_OverridesTheConnectionString()
+    {
+        using var connection = new SecureConnectionBuilder()
+            .WithCredential(new StubCredentialProvider())
+            .WithConnectionString("Server=localhost;Column Encryption Setting=Disabled;")
+            .WithAlwaysEncrypted()
+            .Build();
+
+        Assert.Equal(SqlConnectionColumnEncryptionSetting.Enabled,
+            new SqlConnectionStringBuilder(connection.ConnectionString).ColumnEncryptionSetting);
+    }
+
     private const string KeyVaultConnectionString = "Server=from-key-vault;Database=master;";
 
     private static Mock<ISecretReader> CreateReader()

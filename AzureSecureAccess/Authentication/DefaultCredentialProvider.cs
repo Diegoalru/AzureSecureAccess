@@ -15,7 +15,7 @@ public class DefaultCredentialProvider(ILogger<DefaultCredentialProvider>? logge
 
     public TokenCredential GetCredential()
     {
-        _logger.LogInformation("Utilizando DefaultAzureCredential para la autenticación.");
+        _logger.LogInformation("Authenticating with DefaultAzureCredential.");
         return new DefaultAzureCredential();
     }
 }

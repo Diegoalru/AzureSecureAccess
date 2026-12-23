@@ -28,7 +28,7 @@ public class LocalCertificateProvider : ICertificateProvider
         // This keeps the interface uniform with KeyVaultCertificateProvider.
         if (!string.IsNullOrEmpty(identifier))
         {
-            _logger.LogWarning("El identificador '{Identifier}' fue ignorado. LocalCertificateProvider utiliza la configuración establecida en su creación.", identifier);
+            _logger.LogWarning("Identifier '{Identifier}' was ignored. LocalCertificateProvider uses the source set when it was created.", identifier);
         }
         return Task.FromResult(GetCertificate());
     }
@@ -64,12 +64,12 @@ public class LocalCertificateProvider : ICertificateProvider
     {
         if (!string.IsNullOrEmpty(_certificatePath))
         {
-            _logger.LogDebug("Cargando certificado desde el archivo: '{CertificatePath}'.", _certificatePath);
+            _logger.LogDebug("Loading certificate from file '{CertificatePath}'.", _certificatePath);
             if (!File.Exists(_certificatePath))
             {
-                _logger.LogError("El archivo de certificado no existe: '{CertificatePath}'.", _certificatePath);
+                _logger.LogError("Certificate file does not exist: '{CertificatePath}'.", _certificatePath);
                 throw new InvalidOperationException(
-                    $"El archivo de certificado no existe en la ruta especificada: {_certificatePath}");
+                    $"Certificate file does not exist: {_certificatePath}");
             }
 
             return LoadCertificateFromFile(_certificatePath);
@@ -77,13 +77,13 @@ public class LocalCertificateProvider : ICertificateProvider
 
         if (!string.IsNullOrEmpty(_thumbprint))
         {
-            _logger.LogDebug("Recuperando certificado del almacén con huella: '{Thumbprint}'.", _thumbprint);
+            _logger.LogDebug("Looking up certificate with thumbprint '{Thumbprint}'.", _thumbprint);
             return GetCertificateFromStore(_thumbprint);
         }
 
-        _logger.LogError("Intento de recuperación de certificado sin configuración válida (ni ruta ni huella).");
+        _logger.LogError("No file path or thumbprint was set for the certificate.");
         throw new InvalidOperationException(
-            "No se configuró ni una ruta de archivo ni un thumbprint para el certificado.");
+            "No file path or thumbprint was set for the certificate.");
     }
 
     private X509Certificate2 LoadCertificateFromFile(string certificatePath)
@@ -91,15 +91,15 @@ public class LocalCertificateProvider : ICertificateProvider
         try
         {
             var certificate = CertificateLoader.Load(File.ReadAllBytes(certificatePath), _password);
-            _logger.LogInformation("Certificado cargado desde archivo: '{CertificatePath}' (clave privada: {HasPrivateKey}).",
+            _logger.LogInformation("Loaded certificate from file '{CertificatePath}' (private key: {HasPrivateKey}).",
                 certificatePath, certificate.HasPrivateKey);
             return certificate;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error al cargar el certificado desde el archivo: '{CertificatePath}'.", certificatePath);
+            _logger.LogError(ex, "Failed to load certificate from file: '{CertificatePath}'.", certificatePath);
             throw new InvalidOperationException(
-                $"Error al cargar el certificado desde el archivo: {certificatePath}", ex);
+                $"Failed to load certificate from file: {certificatePath}", ex);
         }
     }
 
@@ -116,12 +116,12 @@ public class LocalCertificateProvider : ICertificateProvider
 
             if (certificate == null)
             {
-                _logger.LogError("No se encontró ningún certificado con la huella: '{Thumbprint}' en el almacén del usuario actual.", thumbprint);
+                _logger.LogError("No certificate with thumbprint '{Thumbprint}' was found in the current user's store.", thumbprint);
                 throw new InvalidOperationException(
-                    $"No se encontró ningún certificado con la huella: {thumbprint}");
+                    $"No certificate was found with thumbprint {thumbprint}");
             }
 
-            _logger.LogInformation("Certificado con huella '{Thumbprint}' recuperado con éxito del almacén.", thumbprint);
+            _logger.LogInformation("Found certificate with thumbprint '{Thumbprint}'.", thumbprint);
             return certificate;
         }
         catch (InvalidOperationException)
@@ -130,9 +130,9 @@ public class LocalCertificateProvider : ICertificateProvider
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error al recuperar el certificado con huella '{Thumbprint}' del almacén.", thumbprint);
+            _logger.LogError(ex, "Failed to read certificate with thumbprint '{Thumbprint}' from the store.", thumbprint);
             throw new InvalidOperationException(
-                "Error al recuperar el certificado del almacén.", ex);
+                "Failed to read the certificate from the store.", ex);
         }
     }
 }

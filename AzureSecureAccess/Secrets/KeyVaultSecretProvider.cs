@@ -64,7 +64,7 @@ public class KeyVaultSecretProvider : ISecretManager
         => GetSecretValueAsync(secretName, CancellationToken.None);
 
     public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
-        => ExecuteAsync("obtener", secretName, null, async ct =>
+        => ExecuteAsync("read", secretName, null, async ct =>
         {
             var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
             return secret.Value.Value;
@@ -74,7 +74,7 @@ public class KeyVaultSecretProvider : ISecretManager
         => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
 
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
-        => ExecuteAsync("obtener", secretName, secretVersion, async ct =>
+        => ExecuteAsync("read", secretName, secretVersion, async ct =>
         {
             var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
             return secret.Value.Value;
@@ -84,7 +84,7 @@ public class KeyVaultSecretProvider : ISecretManager
         => SetSecretValueAsync(secretName, secretValue, CancellationToken.None);
 
     public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken)
-        => ExecuteAsync("guardar", secretName, null, async ct =>
+        => ExecuteAsync("set", secretName, null, async ct =>
         {
             await _secretClient.SetSecretAsync(secretName, secretValue, ct);
             return true;
@@ -97,7 +97,7 @@ public class KeyVaultSecretProvider : ISecretManager
     ///     Starts deleting a secret. It does not wait for Key Vault to finish the operation.
     /// </summary>
     public Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken)
-        => ExecuteAsync("eliminar", secretName, null, async ct =>
+        => ExecuteAsync("delete", secretName, null, async ct =>
         {
             await _secretClient.StartDeleteSecretAsync(secretName, ct);
             return true;
@@ -107,7 +107,7 @@ public class KeyVaultSecretProvider : ISecretManager
         => PurgeSecretAsync(secretName, CancellationToken.None);
 
     public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken)
-        => ExecuteAsync("purgar", secretName, null, async ct =>
+        => ExecuteAsync("purge", secretName, null, async ct =>
         {
             await _secretClient.PurgeDeletedSecretAsync(secretName, ct);
             return true;
@@ -123,13 +123,13 @@ public class KeyVaultSecretProvider : ISecretManager
         Func<CancellationToken, ValueTask<T>> action, CancellationToken cancellationToken,
         LogLevel startLevel = LogLevel.Debug)
     {
-        var versionLabel = secretVersion ?? "actual";
-        _logger.Log(startLevel, "Iniciando operación '{Operation}' del secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'.",
+        var versionLabel = secretVersion ?? "latest";
+        _logger.Log(startLevel, "Starting '{Operation}' on secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'.",
             operation, secretName, versionLabel, _secretClient.VaultUri);
         try
         {
             var result = await _resiliencePipeline.ExecuteAsync(action, cancellationToken);
-            _logger.LogInformation("Operación '{Operation}' del secreto '{SecretName}' (versión: {SecretVersion}) completada con éxito en '{VaultUri}'.",
+            _logger.LogInformation("Completed '{Operation}' on secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'.",
                 operation, secretName, versionLabel, _secretClient.VaultUri);
             return result;
         }
@@ -140,24 +140,24 @@ public class KeyVaultSecretProvider : ISecretManager
         catch (RequestFailedException ex)
         {
             _logger.LogError(ex,
-                "Fallo en Azure Key Vault al {Operation} el secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.",
+                "Key Vault failed to {Operation} secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'. Status: {Status}, ErrorCode: {ErrorCode}, RequestId: {RequestId}.",
                 operation, secretName, versionLabel, _secretClient.VaultUri, ex.Status, ex.ErrorCode ?? "N/A", GetRequestId(ex));
-            throw ResiliencePipelineProvider.MapException(ex, secretName, "secreto");
+            throw ResiliencePipelineProvider.MapSecretException(ex, secretName);
         }
         catch (AuthenticationFailedException ex)
         {
-            _logger.LogError(ex, "No se pudo autenticar en Azure al {Operation} el secreto '{SecretName}' en '{VaultUri}'.",
+            _logger.LogError(ex, "Could not authenticate to Azure to {Operation} secret '{SecretName}' in '{VaultUri}'.",
                 operation, secretName, _secretClient.VaultUri);
             throw new KeyVaultAuthenticationException(
-                $"No se pudo autenticar en Azure al {operation} el secreto '{secretName}'.", ex);
+                $"Could not authenticate to Azure to {operation} secret '{secretName}'.", ex);
         }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
-            _logger.LogCritical(ex, "Error inesperado al {Operation} el secreto '{SecretName}' (versión: {SecretVersion}) en '{VaultUri}'.",
+            _logger.LogCritical(ex, "Unexpected error trying to {Operation} secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'.",
                 operation, secretName, versionLabel, _secretClient.VaultUri);
             throw new InvalidOperationException(secretVersion is null
-                ? $"Error inesperado al {operation} el secreto '{secretName}'."
-                : $"Error inesperado al {operation} la versión '{secretVersion}' del secreto '{secretName}'.", ex);
+                ? $"Unexpected error trying to {operation} secret '{secretName}'."
+                : $"Unexpected error trying to {operation} version '{secretVersion}' of secret '{secretName}'.", ex);
         }
     }
 

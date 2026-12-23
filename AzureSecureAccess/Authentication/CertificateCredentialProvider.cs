@@ -17,7 +17,7 @@ public class CertificateCredentialProvider(
 
     public TokenCredential GetCredential()
     {
-        _logger.LogInformation("Utilizando Certificado para la autenticación (ClientId: {ClientId}, TenantId: {TenantId}, Thumbprint: {Thumbprint}).", 
+        _logger.LogInformation("Authenticating with a certificate (ClientId: {ClientId}, TenantId: {TenantId}, Thumbprint: {Thumbprint}).", 
             clientId, tenantId, certificate.Thumbprint);
         return new ClientCertificateCredential(tenantId, clientId, certificate);
     }

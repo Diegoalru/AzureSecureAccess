@@ -16,7 +16,7 @@ public class ClientSecretCredentialProvider(
 
     public TokenCredential GetCredential()
     {
-        _logger.LogInformation("Utilizando ClientSecret para la autenticación (ClientId: {ClientId}, TenantId: {TenantId}).", clientId, tenantId);
+        _logger.LogInformation("Authenticating with a client secret (ClientId: {ClientId}, TenantId: {TenantId}).", clientId, tenantId);
         return new ClientSecretCredential(tenantId, clientId, clientSecret);
     }
 }

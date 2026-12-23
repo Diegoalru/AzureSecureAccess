@@ -2,6 +2,7 @@ using Azure.Core;
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Secrets;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,6 +11,10 @@ namespace AzureSecureAccess.SqlServer;
 /// <summary>
 ///     Fluent builder to create a SQL connection with Always Encrypted via Azure Key Vault.
 /// </summary>
+/// <remarks>
+///     Each builder uses its own credential, so several can coexist with different identities. Keep and reuse the
+///     instance: it holds the cached connection string and column encryption keys.
+/// </remarks>
 public class SecureConnectionBuilder
 {
     private TimeSpan? _cacheDuration;
@@ -19,6 +24,8 @@ public class SecureConnectionBuilder
     private bool _enableCaching;
     private string? _keyVaultName;
     private ILoggerFactory? _loggerFactory;
+    private bool _enableAlwaysEncrypted;
+    private EncryptedConnectionFactory? _connectionFactory;
     private readonly object _secretReaderLock = new();
     private ISecretReader? _cachedSecretReader;
 
@@ -29,11 +36,18 @@ public class SecureConnectionBuilder
         (keyVaultName, credential, logger) => new KeyVaultSecretProvider(keyVaultName, credential, logger);
 
     /// <summary>
+    ///     Creates the provider that unwraps the column encryption keys. Replaceable in tests.
+    /// </summary>
+    internal Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider> KeyStoreProviderFactory { get; init; } =
+        credential => new SqlColumnEncryptionAzureKeyVaultProvider(credential);
+
+    /// <summary>
     ///     Sets the Azure credential to use for Key Vault and Always Encrypted.
     /// </summary>
     public SecureConnectionBuilder WithCredential(ICredentialProvider provider)
     {
         _credential = provider.GetCredential();
+        _connectionFactory = new EncryptedConnectionFactory(KeyStoreProviderFactory(_credential));
         ResetCachedSecretReader();
         return this;
     }
@@ -55,6 +69,18 @@ public class SecureConnectionBuilder
         _keyVaultName = keyVaultName;
         _connectionStringSecretName = secretName;
         ResetCachedSecretReader();
+        return this;
+    }
+
+    /// <summary>
+    ///     Turns on Always Encrypted for every query, whatever the connection string says.
+    /// </summary>
+    /// <remarks>
+    ///     Same as <c>Column Encryption Setting=Enabled</c>. Parameterized queries need an extra round trip the first time.
+    /// </remarks>
+    public SecureConnectionBuilder WithAlwaysEncrypted()
+    {
+        _enableAlwaysEncrypted = true;
         return this;
     }
 
@@ -85,7 +111,7 @@ public class SecureConnectionBuilder
     }
 
     /// <summary>
-    ///     Builds the <see cref="SqlConnection" /> registering the Always Encrypted provider.
+    ///     Builds the <see cref="SqlConnection" /> with its own Always Encrypted provider.
     /// </summary>
     /// <remarks>
     ///     This method will throw an <see cref="InvalidOperationException" /> if Key Vault resolution is required.
@@ -94,30 +120,28 @@ public class SecureConnectionBuilder
     public SqlConnection Build()
     {
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
-        logger.LogDebug("Iniciando construcción de SqlConnection.");
+        logger.LogDebug("Building SqlConnection.");
 
         ArgumentNullException.ThrowIfNull(_credential);
 
         if (_connectionString is null && _connectionStringSecretName is null)
         {
-            logger.LogError("No se proporcionó ni connection string ni secreto de Key Vault.");
+            logger.LogError("No connection string or Key Vault secret was set.");
             throw new InvalidOperationException(
-                "Debe proporcionar una connection string directa (WithConnectionString) " +
-                "o una referencia a Key Vault (WithConnectionStringFromKeyVault).");
+                "Set a connection string (WithConnectionString) " +
+                "or a Key Vault secret that holds it (WithConnectionStringFromKeyVault).");
         }
 
         if (_connectionString is null)
         {
-            logger.LogError("Se intentó usar Build() con Key Vault. Lanzando excepción para evitar Sync-over-Async.");
+            logger.LogError("Build() was called with a connection string stored in Key Vault.");
             throw new InvalidOperationException(
-                "No se puede usar Build() cuando se requiere resolución de Key Vault. " +
-                "Use BuildAsync() para evitar bloqueos mutuos (deadlocks).");
+                "Build() cannot read the connection string from Key Vault. " +
+                "Use BuildAsync(), which avoids deadlocks.");
         }
 
-        AlwaysEncryptedProvider.RegisterKeyVaultProvider(_credential);
-
         LogDirectConnectionString(logger);
-        return new SqlConnection(_connectionString);
+        return CreateConnection(_connectionString);
     }
 
     /// <summary>
@@ -129,36 +153,37 @@ public class SecureConnectionBuilder
     public async Task<SqlConnection> BuildAsync(CancellationToken cancellationToken)
     {
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
-        logger.LogDebug("Iniciando construcción asíncrona de SqlConnection.");
+        logger.LogDebug("Building SqlConnection asynchronously.");
 
         ArgumentNullException.ThrowIfNull(_credential);
 
         if (_connectionString is null && _connectionStringSecretName is null)
         {
-            logger.LogError("No se proporcionó ni connection string ni secreto de Key Vault.");
+            logger.LogError("No connection string or Key Vault secret was set.");
             throw new InvalidOperationException(
-                "Debe proporcionar una connection string directa (WithConnectionString) " +
-                "o una referencia a Key Vault (WithConnectionStringFromKeyVault).");
+                "Set a connection string (WithConnectionString) " +
+                "or a Key Vault secret that holds it (WithConnectionStringFromKeyVault).");
         }
-
-        AlwaysEncryptedProvider.RegisterKeyVaultProvider(_credential);
 
         if (_connectionString is not null)
         {
             LogDirectConnectionString(logger);
-            return new SqlConnection(_connectionString);
+            return CreateConnection(_connectionString);
         }
 
         var resolvedConnectionString = await ResolveConnectionStringFromKeyVaultAsync(cancellationToken);
-        logger.LogInformation("SqlConnection construida con éxito tras resolver secreto (asíncrono).");
-        return new SqlConnection(resolvedConnectionString);
+        logger.LogInformation("Built SqlConnection with the connection string from Key Vault.");
+        return CreateConnection(resolvedConnectionString);
     }
+
+    private SqlConnection CreateConnection(string connectionString)
+        => _connectionFactory!.Create(connectionString, _enableAlwaysEncrypted);
 
     private void LogDirectConnectionString(ILogger logger)
     {
-        logger.LogInformation("Utilizando connection string proporcionada directamente.");
+        logger.LogInformation("Using the connection string that was set directly.");
         if (_connectionStringSecretName is not null)
-            logger.LogWarning("Se ignora el secreto '{SecretName}' de Key Vault: la connection string directa tiene prioridad.",
+            logger.LogWarning("Ignoring Key Vault secret '{SecretName}': the connection string that was set directly takes precedence.",
                 _connectionStringSecretName);
     }
 
@@ -168,7 +193,7 @@ public class SecureConnectionBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(_connectionStringSecretName);
 
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
-        logger.LogDebug("Resolviendo connection string desde Key Vault '{VaultName}' (Secreto: '{SecretName}').", 
+        logger.LogDebug("Reading connection string from Key Vault '{VaultName}' (secret: '{SecretName}').", 
             _keyVaultName, _connectionStringSecretName);
 
         var provider = GetSecretReader(_keyVaultName, _credential!);

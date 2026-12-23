@@ -1,4 +1,3 @@
-using Azure.Core;
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Certificates;
 using AzureSecureAccess.DependencyInjection;
@@ -32,10 +31,10 @@ public static class AzureSecureAccessServiceCollectionExtensions
         services.AddOptions<AzureSecureAccessOptions>()
             .Configure(configure)
             .Validate(o => string.IsNullOrWhiteSpace(o.KeyVaultName) != (o.VaultUri is null),
-                "Configure KeyVaultName o VaultUri (solo uno de los dos).")
+                "Set either KeyVaultName or VaultUri, not both.")
             .Validate(o => o.VaultUri is null || (o.VaultUri.IsAbsoluteUri && o.VaultUri.Scheme == Uri.UriSchemeHttps),
-                "VaultUri debe ser una dirección https absoluta.")
-            .Validate(o => o.SecretCacheDuration > TimeSpan.Zero, "SecretCacheDuration debe ser mayor que cero.")
+                "VaultUri must be an absolute https address.")
+            .Validate(o => o.SecretCacheDuration > TimeSpan.Zero, "SecretCacheDuration must be greater than zero.")
             .ValidateOnStart();
 
         services.TryAddSingleton<ICredentialProvider, DefaultCredentialProvider>();
@@ -69,12 +68,4 @@ public static class AzureSecureAccessServiceCollectionExtensions
 
     private static ILogger<T> GetLogger<T>(IServiceProvider services)
         => services.GetService<ILogger<T>>() ?? NullLogger<T>.Instance;
-
-    /// <summary>
-    ///     One credential, and therefore one token cache, for every Key Vault client.
-    /// </summary>
-    private sealed class SharedCredential(ICredentialProvider provider)
-    {
-        public TokenCredential Value { get; } = provider.GetCredential();
-    }
 }

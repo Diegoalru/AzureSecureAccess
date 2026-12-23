@@ -14,7 +14,7 @@ public class LocalCertificateProviderTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetCertificate());
 
-        Assert.Contains("no existe", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("does not exist", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

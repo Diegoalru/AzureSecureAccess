@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
 
         <!-- Package information -->
         <PackageId>AzureSecureAccess</PackageId>
         <Title>AzureSecureAccess</Title>
-        <Authors>DARS Solutions</Authors>
-        <Description>A modern .NET library for secure access to Azure Key Vault secrets, certificates, and SQL Server Always Encrypted. Supports flexible authentication (Client Secret, Certificate, Managed Identity, DefaultAzureCredential), in-memory caching, structured logging, and built-in Polly retry policies.</Description>
-        <PackageTags>Azure;KeyVault;Secrets;Certificates;AlwaysEncrypted;SqlServer;Identity;Polly;Resilience;Caching</PackageTags>
+        <Authors>Diego Alonso Rubí Salas</Authors>
+        <Description>Connect to SQL Server with Always Encrypted, keeping the connection string and the column master key in Azure Key Vault. Joins Azure identity, Key Vault secrets and certificates, and SqlClient behind one API, with caching, retries, structured logging and dependency injection.</Description>
+        <PackageTags>AlwaysEncrypted;SqlServer;SqlClient;Azure;KeyVault;Secrets;Certificates;Identity;Encryption</PackageTags>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/Diegoalru/AzureSecureAccess</PackageProjectUrl>
         <RepositoryUrl>https://github.com/Diegoalru/AzureSecureAccess</RepositoryUrl>
@@ -27,8 +27,8 @@
         <DebugType>embedded</DebugType>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
-        <AssemblyVersion>1.4.0</AssemblyVersion>
-        <Version>1.4.0</Version>
+        <AssemblyVersion>2.0.0</AssemblyVersion>
+        <Version>2.0.0</Version>
     </PropertyGroup>
 
     <ItemGroup>
@@ -36,14 +36,16 @@
         <PackageReference Include="Azure.Identity" Version="1.21.0" />
         <PackageReference Include="Azure.Security.KeyVault.Certificates" Version="4.10.0" />
         <PackageReference Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
-        <PackageReference Include="Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider" Version="6.1.2" />
+        <PackageReference Include="Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider" Version="8.0.0" />
+        <!-- Transitive: SqlClient 8.0.0 brings 10.0.15, affected by CVE-2026-128145. -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+        <!-- Since SqlClient 7, "Authentication=Active Directory ..." needs this package. -->
+        <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
         <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
         <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.16" />
         <PackageReference Include="Polly" Version="8.9.1" />
-        <!-- Transitiva de Microsoft.Data.SqlClient 6.1.x: se fija para evitar GHSA-846f-f764-76mx y GHSA-2fmv-rv2c-59x7. -->
-        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     </ItemGroup>
 
     <ItemGroup>

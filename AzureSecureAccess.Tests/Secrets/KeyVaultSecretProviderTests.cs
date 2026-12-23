@@ -281,7 +281,7 @@ public class KeyVaultSecretProviderTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             provider.GetSecretValueAsync("any"));
-        Assert.Contains("inesperado", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("unexpected", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.IsType<InvalidOperationException>(ex.InnerException);
     }
 }

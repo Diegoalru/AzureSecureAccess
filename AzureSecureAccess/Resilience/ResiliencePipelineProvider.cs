@@ -83,18 +83,16 @@ public static class ResiliencePipelineProvider
         return ex.Status is 0 or 408 or 429 or >= 500;
     }
 
-    /// <summary>
-    ///     Maps a RequestFailedException to a domain-specific KeyVaultException.
-    /// </summary>
-    public static Exception MapException(RequestFailedException ex, string resourceName, string resourceType)
-    {
-        return ex.Status switch
-        {
-            404 => resourceType.Equals("certificado", StringComparison.OrdinalIgnoreCase)
-                ? new KeyVaultCertificateNotFoundException(resourceName, ex)
-                : new KeyVaultSecretNotFoundException(resourceName, ex),
-            403 => new KeyVaultAccessDeniedException($"Acceso denegado al intentar acceder al {resourceType} '{resourceName}'.", ex),
-            _ => new KeyVaultOperationException($"Error al realizar operación sobre el {resourceType} '{resourceName}'.", ex)
-        };
-    }
+    internal static KeyVaultException MapSecretException(RequestFailedException ex, string secretName)
+        => ex.Status == 404 ? new KeyVaultSecretNotFoundException(secretName, ex) : MapException(ex, $"secret '{secretName}'");
+
+    internal static KeyVaultException MapCertificateException(RequestFailedException ex, string certificateName)
+        => ex.Status == 404
+            ? new KeyVaultCertificateNotFoundException(certificateName, ex)
+            : MapException(ex, $"certificate '{certificateName}'");
+
+    private static KeyVaultException MapException(RequestFailedException ex, string resource)
+        => ex.Status == 403
+            ? new KeyVaultAccessDeniedException($"Access to {resource} was denied.", ex)
+            : new KeyVaultOperationException($"Key Vault operation on {resource} failed.", ex);
 }

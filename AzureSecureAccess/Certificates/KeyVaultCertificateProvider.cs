@@ -82,14 +82,14 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     /// <inheritdoc cref="GetCertificateMetadataAsync(string)" />
     public async Task<KeyVaultCertificateWithPolicy> GetCertificateMetadataAsync(string certificateName, CancellationToken cancellationToken)
     {
-        _logger.LogDebug("Iniciando recuperación de metadatos del certificado '{CertificateName}' desde '{VaultUri}'.", 
+        _logger.LogDebug("Reading metadata of certificate '{CertificateName}' from '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
         try
         {
             return await _resiliencePipeline.ExecuteAsync(async ct =>
             {
                 var response = await _certificateClient.GetCertificateAsync(certificateName, ct);
-                _logger.LogInformation("Metadatos del certificado '{CertificateName}' recuperados con éxito.", certificateName);
+                _logger.LogInformation("Read metadata of certificate '{CertificateName}'.", certificateName);
                 return response.Value;
             }, cancellationToken);
         }
@@ -99,21 +99,21 @@ public class KeyVaultCertificateProvider : ICertificateProvider
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al recuperar metadatos del certificado '{CertificateName}'. Código de estado: {Status}.", 
+            _logger.LogError(ex, "Failed to read metadata of certificate '{CertificateName}'. Status: {Status}.", 
                 certificateName, ex.Status);
-            throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
+            throw ResiliencePipelineProvider.MapCertificateException(ex, certificateName);
         }
         catch (AuthenticationFailedException ex)
         {
-            _logger.LogError(ex, "No se pudo autenticar en Azure al acceder al certificado '{CertificateName}'.", certificateName);
+            _logger.LogError(ex, "Could not authenticate to Azure to access certificate '{CertificateName}'.", certificateName);
             throw new KeyVaultAuthenticationException(
-                $"No se pudo autenticar en Azure al acceder al certificado '{certificateName}'.", ex);
+                $"Could not authenticate to Azure to access certificate '{certificateName}'.", ex);
         }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
-            _logger.LogCritical(ex, "Error inesperado al obtener el certificado '{CertificateName}'.", certificateName);
+            _logger.LogCritical(ex, "Unexpected error while reading certificate '{CertificateName}'.", certificateName);
             throw new InvalidOperationException(
-                $"Error inesperado al obtener el certificado '{certificateName}'.", ex);
+                $"Unexpected error while reading certificate '{certificateName}'.", ex);
         }
     }
 
@@ -126,7 +126,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     /// <inheritdoc cref="DownloadCertificateWithPrivateKeyAsync(string)" />
     public async Task<X509Certificate2> DownloadCertificateWithPrivateKeyAsync(string certificateName, CancellationToken cancellationToken)
     {
-        _logger.LogDebug("Iniciando descarga del certificado con clave privada '{CertificateName}' desde '{VaultUri}'.", 
+        _logger.LogDebug("Downloading certificate '{CertificateName}' with its private key from '{VaultUri}'.", 
             certificateName, _certificateClient.VaultUri);
         try
         {
@@ -140,7 +140,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 var identifier = new KeyVaultSecretIdentifier(cert.SecretId);
                 var secretName = identifier.Name;
 
-                _logger.LogDebug("Certificado '{CertificateName}' mapeado al secreto '{SecretName}'.", 
+                _logger.LogDebug("Certificate '{CertificateName}' maps to secret '{SecretName}'.", 
                     certificateName, secretName);
 
                 // Step 2: Download the secret (which contains the full PFX/PEM)
@@ -149,7 +149,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
 
                 if (secretValue.Properties.ContentType == "application/x-pkcs12")
                 {
-                    _logger.LogInformation("Certificado '{CertificateName}' (PKCS#12) descargado con éxito.", certificateName);
+                    _logger.LogInformation("Downloaded certificate '{CertificateName}' (PKCS#12).", certificateName);
                     return CertificateLoader.LoadPkcs12(Convert.FromBase64String(secretValue.Value), null);
                 }
 
@@ -159,19 +159,19 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                     var pemCertificate = CertificateLoader.LoadPem(secretValue.Value);
                     if (!pemCertificate.HasPrivateKey)
                     {
-                        _logger.LogWarning("El certificado '{CertificateName}' (PEM) no incluye clave privada; es posible que no sea exportable.",
+                        _logger.LogWarning("Certificate '{CertificateName}' (PEM) has no private key; it may not be exportable.",
                             certificateName);
                     }
 
-                    _logger.LogInformation("Certificado '{CertificateName}' (PEM) descargado con éxito.", certificateName);
+                    _logger.LogInformation("Downloaded certificate '{CertificateName}' (PEM).", certificateName);
                     return pemCertificate;
                 }
 
-                _logger.LogError("Tipo de contenido '{ContentType}' no soportado para el certificado '{CertificateName}'.", 
+                _logger.LogError("Unsupported content type '{ContentType}' for certificate '{CertificateName}'.", 
                     secretValue.Properties.ContentType, certificateName);
                 throw new InvalidOperationException(
-                    $"Tipo de contenido no soportado: '{secretValue.Properties.ContentType}'. " +
-                    "Se esperaba 'application/x-pkcs12' o 'application/x-pem-file'.");
+                    $"Unsupported content type: '{secretValue.Properties.ContentType}'. " +
+                    "Expected 'application/x-pkcs12' or 'application/x-pem-file'.");
             }, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -180,22 +180,22 @@ public class KeyVaultCertificateProvider : ICertificateProvider
         }
         catch (RequestFailedException ex)
         {
-            _logger.LogError(ex, "Fallo al descargar el certificado con clave privada '{CertificateName}'. Código de estado: {Status}.", 
+            _logger.LogError(ex, "Failed to download certificate '{CertificateName}'. Status: {Status}.", 
                 certificateName, ex.Status);
-            throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
+            throw ResiliencePipelineProvider.MapCertificateException(ex, certificateName);
         }
         catch (AuthenticationFailedException ex)
         {
-            _logger.LogError(ex, "No se pudo autenticar en Azure al acceder al certificado '{CertificateName}'.", certificateName);
+            _logger.LogError(ex, "Could not authenticate to Azure to access certificate '{CertificateName}'.", certificateName);
             throw new KeyVaultAuthenticationException(
-                $"No se pudo autenticar en Azure al acceder al certificado '{certificateName}'.", ex);
+                $"Could not authenticate to Azure to access certificate '{certificateName}'.", ex);
         }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
-            _logger.LogCritical(ex, "Error inesperado al descargar el certificado '{CertificateName}' con clave privada.", 
+            _logger.LogCritical(ex, "Unexpected error while downloading certificate '{CertificateName}'.", 
                 certificateName);
             throw new InvalidOperationException(
-                $"Error inesperado al descargar el certificado '{certificateName}' con clave privada.", ex);
+                $"Unexpected error while downloading certificate '{certificateName}'.", ex);
         }
     }
 }

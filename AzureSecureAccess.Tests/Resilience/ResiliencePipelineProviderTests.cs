@@ -36,7 +36,7 @@ public class ResiliencePipelineProviderTests
     {
         var inner = new RequestFailedException(404, "Not Found");
 
-        var result = ResiliencePipelineProvider.MapException(inner, "my-secret", "secreto");
+        var result = ResiliencePipelineProvider.MapSecretException(inner, "my-secret");
 
         var typed = Assert.IsType<KeyVaultSecretNotFoundException>(result);
         Assert.Equal("my-secret", typed.SecretName);
@@ -49,7 +49,7 @@ public class ResiliencePipelineProviderTests
     {
         var inner = new RequestFailedException(403, "Forbidden");
 
-        var result = ResiliencePipelineProvider.MapException(inner, "my-secret", "secreto");
+        var result = ResiliencePipelineProvider.MapSecretException(inner, "my-secret");
 
         var ex = Assert.IsType<KeyVaultAccessDeniedException>(result);
         Assert.Contains("my-secret", ex.Message);
@@ -61,7 +61,7 @@ public class ResiliencePipelineProviderTests
     {
         var inner = new RequestFailedException(401, "Unauthorized");
 
-        var result = ResiliencePipelineProvider.MapException(inner, "my-secret", "secreto");
+        var result = ResiliencePipelineProvider.MapSecretException(inner, "my-secret");
 
         var ex = Assert.IsType<KeyVaultOperationException>(result);
         Assert.Contains("my-secret", ex.Message);
@@ -77,7 +77,7 @@ public class ResiliencePipelineProviderTests
     {
         var inner = new RequestFailedException(404, "Not Found");
 
-        var result = ResiliencePipelineProvider.MapException(inner, "my-cert", "certificado");
+        var result = ResiliencePipelineProvider.MapCertificateException(inner, "my-cert");
 
         var typed = Assert.IsType<KeyVaultCertificateNotFoundException>(result);
         Assert.Equal("my-cert", typed.CertificateName);
@@ -90,7 +90,7 @@ public class ResiliencePipelineProviderTests
     {
         var inner = new RequestFailedException(403, "Forbidden");
 
-        var result = ResiliencePipelineProvider.MapException(inner, "my-cert", "certificado");
+        var result = ResiliencePipelineProvider.MapCertificateException(inner, "my-cert");
 
         var ex = Assert.IsType<KeyVaultAccessDeniedException>(result);
         Assert.Contains("my-cert", ex.Message);

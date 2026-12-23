@@ -117,7 +117,7 @@ public class KeyVaultCertificateProviderTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             provider.GetCertificateMetadataAsync(certName));
-        Assert.Contains("inesperado", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("unexpected", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

@@ -19,11 +19,7 @@ internal static class CertificateLoader
         if (X509Certificate2.GetCertContentType(content) == X509ContentType.Pkcs12)
             return LoadPkcs12(content, password);
 
-#if NET9_0_OR_GREATER
         return X509CertificateLoader.LoadCertificate(content);
-#else
-        return new X509Certificate2(content);
-#endif
     }
 
     /// <summary>
@@ -51,11 +47,5 @@ internal static class CertificateLoader
     }
 
     internal static X509Certificate2 LoadPkcs12(byte[] content, string? password)
-    {
-#if NET9_0_OR_GREATER
-        return X509CertificateLoader.LoadPkcs12(content, password);
-#else
-        return new X509Certificate2(content, password);
-#endif
-    }
+        => X509CertificateLoader.LoadPkcs12(content, password);
 }
