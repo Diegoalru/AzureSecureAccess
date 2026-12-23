@@ -2,6 +2,7 @@ using System.Data;
 using System.Security.Cryptography;
 using Azure.Core;
 using AzureSecureAccess.Authentication;
+using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
 using AzureSecureAccess.Tests.SqlServer;
 using Microsoft.Data.SqlClient;
@@ -45,6 +46,33 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
             await using var connection = new SqlConnection(connectionString + ";Column Encryption Setting=Enabled");
             await connection.OpenAsync();
             await AssertRoundtripAsync(connection);
+        }
+    }
+
+    [AzureFact]
+    public async Task Factory_ReadsConnectionStringAndKeysFromAzureKeyVault()
+    {
+        var settings = IntegrationTestSettings.LoadFromEnvironment();
+        var credentials = new ClientSecretCredentialProvider(settings.TenantId!, settings.ClientId!, settings.ClientSecret!);
+        var connectionString = await CreateEncryptedDatabaseAsync(
+            new SqlColumnEncryptionAzureKeyVaultProvider(credentials.GetCredential()), settings.KeyId!);
+        var secretName = $"test-sql-{Guid.NewGuid():N}";
+        await using var services = new ServiceCollection()
+            .AddSingleton<ICredentialProvider>(credentials)
+            .AddAzureSecureAccess(o => o.KeyVaultName = settings.KeyVaultName)
+            .AddSecureSqlConnection(o => o.ConnectionStringSecretName = secretName)
+            .BuildServiceProvider();
+        var secrets = services.GetRequiredService<ISecretManager>();
+
+        await secrets.SetSecretValueAsync(secretName, connectionString);
+        try
+        {
+            await using var connection = await services.GetRequiredService<ISecureSqlConnectionFactory>().OpenAsync();
+            await AssertRoundtripAsync(connection);
+        }
+        finally
+        {
+            await secrets.DeleteSecretAsync(secretName);
         }
     }
 
