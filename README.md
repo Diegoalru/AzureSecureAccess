@@ -311,7 +311,6 @@ git push origin 1.3.0
 The pipeline expects a variable group named `AzureSecureAccess-Integration`.
 Create it in Azure DevOps and add these variables:
 
-- `RUN_INTEGRATION_TESTS` = `true` (or `false` to disable)
 - `AZURE_TENANT_ID`
 - `AZURE_CLIENT_ID`
 - `AZURE_CLIENT_SECRET`
@@ -319,4 +318,11 @@ Create it in Azure DevOps and add these variables:
 - `AZURE_KEYVAULT_NAME`
 - `AZURE_TESTS_KEEP_DB` (optional)
 
+Integration tests are off by default. To run them in the pipeline, set `RUN_INTEGRATION_TESTS` to `'true'` in
+`azure-pipelines.yml`; the value there overrides one set in the variable group.
+
 If you want a different group name, update `azure-pipelines.yml`.
+
+## License
+
+[MIT](LICENSE)
