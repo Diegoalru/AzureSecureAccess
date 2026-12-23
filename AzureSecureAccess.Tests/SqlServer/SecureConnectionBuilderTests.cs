@@ -11,7 +11,6 @@ namespace AzureSecureAccess.Tests.SqlServer;
 
 public class SecureConnectionBuilderTests
 {
-#pragma warning disable CS0618
     [Fact]
     public void Build_ThrowsWhenCredentialMissing()
     {
@@ -42,7 +41,6 @@ public class SecureConnectionBuilderTests
         Assert.IsType<SqlConnection>(connection);
         Assert.Equal("Server=localhost;Database=master;Trusted_Connection=True;", connection.ConnectionString);
     }
-#pragma warning restore CS0618
 
     [Fact]
     public async Task BuildAsync_ReturnsSqlConnection_WhenConnectionStringProvided()
@@ -57,7 +55,6 @@ public class SecureConnectionBuilderTests
         Assert.Equal("Server=localhost;Database=master;Trusted_Connection=True;", connection.ConnectionString);
     }
 
-#pragma warning disable CS0618
     [Fact]
     public void Build_ThrowsWhenKeyVaultResolutionRequired()
     {
@@ -68,7 +65,6 @@ public class SecureConnectionBuilderTests
         var ex = Assert.Throws<InvalidOperationException>(() => builder.Build());
         Assert.Contains("BuildAsync()", ex.Message);
     }
-#pragma warning restore CS0618
 
     [Fact]
     public async Task BuildAsync_ThrowsWhenConnectionStringAndKeyVaultMissing()

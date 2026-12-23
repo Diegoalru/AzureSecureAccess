@@ -91,7 +91,6 @@ public class SecureConnectionBuilder
     ///     This method will throw an <see cref="InvalidOperationException" /> if Key Vault resolution is required.
     ///     Use <see cref="BuildAsync()" /> instead for Key Vault scenarios to avoid deadlocks.
     /// </remarks>
-    [Obsolete("Use BuildAsync instead when using WithConnectionStringFromKeyVault to avoid deadlocks (Sync-over-Async).")]
     public SqlConnection Build()
     {
         var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
