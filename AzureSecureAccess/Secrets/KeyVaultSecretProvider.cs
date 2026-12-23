@@ -53,21 +53,21 @@ public class KeyVaultSecretProvider : ISecretManager
     public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, null, async ct =>
         {
-            var secret = await _secretClient.GetSecretAsync(secretName, null, ct);
+            var secret = await _secretClient.GetSecretAsync(secretName, null, ct).ConfigureAwait(false);
             return secret.Value.Value;
         }, cancellationToken);
 
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, secretVersion, async ct =>
         {
-            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct);
+            var secret = await _secretClient.GetSecretAsync(secretName, secretVersion, ct).ConfigureAwait(false);
             return secret.Value.Value;
         }, cancellationToken);
 
     public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken = default)
         => ExecuteAsync("set", secretName, null, async ct =>
         {
-            await _secretClient.SetSecretAsync(secretName, secretValue, ct);
+            await _secretClient.SetSecretAsync(secretName, secretValue, ct).ConfigureAwait(false);
             return true;
         }, cancellationToken);
 
@@ -77,14 +77,14 @@ public class KeyVaultSecretProvider : ISecretManager
     public Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("delete", secretName, null, async ct =>
         {
-            await _secretClient.StartDeleteSecretAsync(secretName, ct);
+            await _secretClient.StartDeleteSecretAsync(secretName, ct).ConfigureAwait(false);
             return true;
         }, cancellationToken, LogLevel.Warning);
 
     public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("purge", secretName, null, async ct =>
         {
-            await _secretClient.PurgeDeletedSecretAsync(secretName, ct);
+            await _secretClient.PurgeDeletedSecretAsync(secretName, ct).ConfigureAwait(false);
             return true;
         }, cancellationToken, LogLevel.Warning);
 
@@ -103,7 +103,7 @@ public class KeyVaultSecretProvider : ISecretManager
             operation, secretName, versionLabel, _secretClient.VaultUri);
         try
         {
-            var result = await _resiliencePipeline.ExecuteAsync(action, cancellationToken);
+            var result = await _resiliencePipeline.ExecuteAsync(action, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Completed '{Operation}' on secret '{SecretName}' (version: {SecretVersion}) in '{VaultUri}'.",
                 operation, secretName, versionLabel, _secretClient.VaultUri);
             return result;

@@ -17,13 +17,18 @@
         <RepositoryType>git</RepositoryType>
 
         <!-- Nuget -->
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <PackageReleaseNotes>https://github.com/Diegoalru/AzureSecureAccess/releases</PackageReleaseNotes>
+        <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
+        <EnablePackageValidation>true</EnablePackageValidation>
+        <PackageValidationBaselineVersion>2.0.0</PackageValidationBaselineVersion>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
 
         <!-- Ships IntelliSense docs. CS1591: self-explanatory members have none. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <NoWarn>$(NoWarn);CS1591</NoWarn>
+        <!-- CA2007: every await needs ConfigureAwait(false), or blocking calls from desktop apps deadlock. -->
+        <WarningsAsErrors>$(WarningsAsErrors);CA2007</WarningsAsErrors>
         <!-- Symbols travel inside the assembly, linked to the sources on GitHub. -->
         <DebugType>embedded</DebugType>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>

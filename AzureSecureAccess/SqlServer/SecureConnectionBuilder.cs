@@ -139,25 +139,17 @@ public class SecureConnectionBuilder
     /// </remarks>
     public SqlConnection Build()
     {
-        var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
+        var logger = CreateLogger();
         logger.LogDebug("Building SqlConnection.");
 
-        ArgumentNullException.ThrowIfNull(_credential);
-
-        if (_connectionString is null && _connectionStringSecretName is null)
-        {
-            logger.LogError("No connection string or Key Vault secret was set.");
-            throw new InvalidOperationException(
-                "Set a connection string (WithConnectionString) " +
-                "or a Key Vault secret that holds it (WithConnectionStringFromKeyVault).");
-        }
+        EnsureConfigured(logger);
 
         if (_connectionString is null)
         {
             logger.LogError("Build() was called with a connection string stored in Key Vault.");
             throw new InvalidOperationException(
                 "Build() cannot read the connection string from Key Vault. " +
-                "Use BuildAsync(), which avoids deadlocks.");
+                "Use BuildAsync() or OpenAsync(), which avoid deadlocks.");
         }
 
         LogDirectConnectionString(logger);
@@ -169,9 +161,48 @@ public class SecureConnectionBuilder
     /// </summary>
     public async Task<SqlConnection> BuildAsync(CancellationToken cancellationToken = default)
     {
-        var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
+        var logger = CreateLogger();
         logger.LogDebug("Building SqlConnection asynchronously.");
 
+        EnsureConfigured(logger);
+
+        if (_connectionString is not null)
+        {
+            LogDirectConnectionString(logger);
+            return CreateConnection(_connectionString);
+        }
+
+        var connection = await GetKeyVaultSource(logger).CreateAsync(cancellationToken).ConfigureAwait(false);
+        logger.LogInformation("Built SqlConnection with the connection string from Key Vault.");
+        return connection;
+    }
+
+    /// <summary>
+    ///     Builds the connection and opens it.
+    /// </summary>
+    /// <remarks>
+    ///     With <see cref="WithCaching" />, if SQL Server rejects the login, the connection string is read from Key Vault
+    ///     again. When it changed, e.g. after rotating the password, the connection is tried once more.
+    /// </remarks>
+    public async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken = default)
+    {
+        var logger = CreateLogger();
+        EnsureConfigured(logger);
+
+        if (_connectionString is not null)
+        {
+            LogDirectConnectionString(logger);
+            return await CreateConnection(_connectionString).OpenOrDisposeAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return await GetKeyVaultSource(logger).OpenAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private ILogger<SecureConnectionBuilder> CreateLogger()
+        => _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
+
+    private void EnsureConfigured(ILogger logger)
+    {
         ArgumentNullException.ThrowIfNull(_credential);
 
         if (_connectionString is null && _connectionStringSecretName is null)
@@ -181,16 +212,6 @@ public class SecureConnectionBuilder
                 "Set a connection string (WithConnectionString) " +
                 "or a Key Vault secret that holds it (WithConnectionStringFromKeyVault).");
         }
-
-        if (_connectionString is not null)
-        {
-            LogDirectConnectionString(logger);
-            return CreateConnection(_connectionString);
-        }
-
-        var resolvedConnectionString = await ResolveConnectionStringFromKeyVaultAsync(cancellationToken);
-        logger.LogInformation("Built SqlConnection with the connection string from Key Vault.");
-        return CreateConnection(resolvedConnectionString);
     }
 
     private SqlConnection CreateConnection(string connectionString)
@@ -204,18 +225,15 @@ public class SecureConnectionBuilder
                 _connectionStringSecretName);
     }
 
-    private async Task<string> ResolveConnectionStringFromKeyVaultAsync(CancellationToken cancellationToken)
+    private KeyVaultConnectionSource GetKeyVaultSource(ILogger logger)
     {
         if (_vaultUri is null)
             throw new ArgumentException("The Key Vault name is empty.");
         ArgumentException.ThrowIfNullOrWhiteSpace(_connectionStringSecretName);
 
-        var logger = _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;
-        logger.LogDebug("Reading connection string from '{VaultUri}' (secret: '{SecretName}').", 
-            _vaultUri, _connectionStringSecretName);
-
-        var provider = GetSecretReader(_vaultUri, _credential!);
-        return await provider.GetSecretValueAsync(_connectionStringSecretName, cancellationToken);
+        logger.LogDebug("Reading connection string from '{VaultUri}' (secret: '{SecretName}').", _vaultUri, _connectionStringSecretName);
+        return new KeyVaultConnectionSource(GetSecretReader(_vaultUri, _credential!), _connectionStringSecretName,
+            _connectionFactory!, _enableAlwaysEncrypted, logger);
     }
 
     private ISecretReader GetSecretReader(Uri vaultUri, TokenCredential credential)

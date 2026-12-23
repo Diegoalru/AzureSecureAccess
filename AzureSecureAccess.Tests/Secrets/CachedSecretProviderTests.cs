@@ -173,6 +173,24 @@ public class CachedSecretProviderTests
     }
 
     [Fact]
+    public async Task Remove_ForgetsOnlyTheLatestValueOfThatSecret()
+    {
+        var inner = new CountingSecretProvider("value");
+        using var provider = new CachedSecretProvider(inner);
+        await provider.GetSecretValueAsync("a");
+        await provider.GetSecretValueAsync("b");
+        await provider.GetSecretVersionValueAsync("a", "v1");
+
+        provider.Remove("a");
+        await provider.GetSecretValueAsync("a");
+        await provider.GetSecretValueAsync("b");
+        await provider.GetSecretVersionValueAsync("a", "v1");
+
+        Assert.Equal(3, inner.ValueCalls);
+        Assert.Equal(1, inner.VersionCalls);
+    }
+
+    [Fact]
     public async Task RefreshAsync_ReadsAgainOnlyWhenTheValueIsRejectedAndOld()
     {
         var clock = new ManualClock();

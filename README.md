@@ -1,5 +1,8 @@
 ﻿# Azure Secure Access
 
+[![NuGet](https://img.shields.io/nuget/v/AzureSecureAccess)](https://www.nuget.org/packages/AzureSecureAccess)
+[![CI](https://github.com/Diegoalru/AzureSecureAccess/actions/workflows/ci.yml/badge.svg)](https://github.com/Diegoalru/AzureSecureAccess/actions/workflows/ci.yml)
+
 Connect to SQL Server with **Always Encrypted** from .NET, keeping the connection string and the column master key
 in **Azure Key Vault**.
 
@@ -17,8 +20,7 @@ var builder = new SecureConnectionBuilder()
     .WithAlwaysEncrypted()
     .WithCaching();
 
-await using var connection = await builder.BuildAsync();
-await connection.OpenAsync();
+await using var connection = await builder.OpenAsync();
 // Encrypted columns are decrypted transparently. The column master key never leaves Key Vault.
 ```
 
@@ -136,6 +138,8 @@ string secret = await cachedProvider.GetSecretValueAsync("ApiKey");
 
 Set it with `CachedSecretProvider`, `WithCaching(duration)` or `options.SecretCacheDuration`.
 
+If a service rejects a cached secret, e.g. a rotated API key, call `cachedProvider.Remove("ApiKey")` and read it again.
+
 You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault.
 
 ### 3. Working with Certificates
@@ -161,7 +165,7 @@ var certWithPrivateKey = await kvCertProvider.GetCertificateAsync("MyCertificate
 
 Notes:
 - `FromFile` detects PKCS#12, PEM and DER from the file content. An encrypted PEM opened without a password returns only the public certificate.
-- `FromStore` searches the current user's personal store.
+- `FromStore` searches the current user's personal store. Services and IIS sites usually need `FromStore(thumbprint, StoreLocation.LocalMachine)`.
 - PEM secrets (`application/x-pem-file`) load with their private key on every supported framework. If the certificate is not exportable, Key Vault omits the key and only the public certificate is returned.
 
 ### 4. SQL Server with Always Encrypted
@@ -185,16 +189,28 @@ var stored = new SecureConnectionBuilder()
     .WithAlwaysEncrypted()
     .WithCaching(TimeSpan.FromMinutes(45));
 
-await using var second = await stored.BuildAsync(); // Build() cannot read from Key Vault
+await using var second = await stored.OpenAsync(); // Or BuildAsync() for a closed connection
 ```
 
 Notes:
 - Each builder uses its own credential, so one application can read several databases with different identities.
-- Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires; `AddSecureSqlConnection` recovers on its own.
+- Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, `OpenAsync()` recovers on its own; `BuildAsync()` may use the old value until the cache expires.
 - `WithAlwaysEncrypted()` equals `Column Encryption Setting=Enabled`. Without it, the connection string decides.
 - For other Azure clouds, pass the full address: `.WithConnectionStringFromKeyVault(new Uri("https://my-keyvault.vault.azure.cn/"), "SqlConnectionString")`. Set the `AZURE_AUTHORITY_HOST` environment variable too, so the identity signs in to that cloud.
 - If you set both sources, the direct connection string wins and a warning is logged.
 - Microsoft Entra ID works without installing another package. With `Server=...;Database=...;Authentication=Active Directory Default;` the connection string holds no password.
+
+#### Entity Framework Core
+
+Give the context an open connection. Encrypted columns work as any other; filter only by those with deterministic encryption:
+
+```csharp
+await using var connection = await builder.OpenAsync(); // Or ISecureSqlConnectionFactory
+await using var context = new AppDbContext(
+    new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connection).Options);
+```
+
+Set the exact length of encrypted columns, e.g. with `[MaxLength(100)]`: Always Encrypted rejects parameters of another size. Migrations do not create the encryption keys.
 
 #### Connections created by other code
 
@@ -250,7 +266,7 @@ public class PeopleRepository([FromKeyedServices("people")] ISecureSqlConnection
 ```
 
 - `AddSecureSqlConnection` turns on Always Encrypted. Set `EnableAlwaysEncrypted = false` to let the connection string decide.
-- **Password rotation**: if SQL Server rejects a cached login, `OpenAsync` reads the secret again and, if it changed, tries once more. It reads it at most every 30 seconds. `CreateAsync` returns a closed connection, so it cannot do this.
+- **Password rotation**: if SQL Server rejects a cached login, `OpenAsync` reads the secret again and, if it changed, tries once more. It reads it at most every 30 seconds. The builder's `OpenAsync` does the same. `CreateAsync` returns a closed connection, so it cannot do this.
 - `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, always with the registered `ICredentialProvider`.
 - `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
 - Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.

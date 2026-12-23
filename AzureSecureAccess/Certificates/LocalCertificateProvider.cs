@@ -12,10 +12,13 @@ public class LocalCertificateProvider : ICertificateProvider
     private readonly string? _certificatePath;
     private readonly string? _thumbprint;
     private readonly string? _password;
+    private readonly StoreLocation _storeLocation;
     private readonly ILogger<LocalCertificateProvider> _logger;
 
-    private LocalCertificateProvider(string? certificatePath, string? password, string? thumbprint, ILogger<LocalCertificateProvider>? logger)
+    private LocalCertificateProvider(string? certificatePath, string? password, string? thumbprint,
+        StoreLocation storeLocation, ILogger<LocalCertificateProvider>? logger)
     {
+        _storeLocation = storeLocation;
         _certificatePath = certificatePath;
         _password = password;
         _thumbprint = thumbprint;
@@ -39,7 +42,7 @@ public class LocalCertificateProvider : ICertificateProvider
     /// </summary>
     public static LocalCertificateProvider FromFile(string certificatePath, ILogger<LocalCertificateProvider>? logger = null)
     {
-        return new LocalCertificateProvider(certificatePath, null, null, logger);
+        return new LocalCertificateProvider(certificatePath, null, null, default, logger);
     }
 
     /// <summary>
@@ -47,15 +50,25 @@ public class LocalCertificateProvider : ICertificateProvider
     /// </summary>
     public static LocalCertificateProvider FromFile(string certificatePath, string password, ILogger<LocalCertificateProvider>? logger = null)
     {
-        return new LocalCertificateProvider(certificatePath, password, null, logger);
+        return new LocalCertificateProvider(certificatePath, password, null, default, logger);
     }
 
     /// <summary>
-    ///     Creates a provider that loads a certificate from the OS certificate store by thumbprint.
+    ///     Creates a provider that loads a certificate from the current user's personal store by thumbprint.
     /// </summary>
     public static LocalCertificateProvider FromStore(string thumbprint, ILogger<LocalCertificateProvider>? logger = null)
     {
-        return new LocalCertificateProvider(null, null, thumbprint, logger);
+        return FromStore(thumbprint, StoreLocation.CurrentUser, logger);
+    }
+
+    /// <summary>
+    ///     Same, choosing the store. Services and IIS sites usually need <see cref="StoreLocation.LocalMachine" />, which
+    ///     only exists on Windows for personal certificates.
+    /// </summary>
+    public static LocalCertificateProvider FromStore(string thumbprint, StoreLocation storeLocation,
+        ILogger<LocalCertificateProvider>? logger = null)
+    {
+        return new LocalCertificateProvider(null, null, thumbprint, storeLocation, logger);
     }
 
     /// <summary>
@@ -108,7 +121,7 @@ public class LocalCertificateProvider : ICertificateProvider
     {
         try
         {
-            using var x509Store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+            using var x509Store = new X509Store(StoreName.My, _storeLocation);
             x509Store.Open(OpenFlags.ReadOnly);
 
             var certificate = x509Store.Certificates
@@ -117,9 +130,9 @@ public class LocalCertificateProvider : ICertificateProvider
 
             if (certificate == null)
             {
-                _logger.LogError("No certificate with thumbprint '{Thumbprint}' was found in the current user's store.", thumbprint);
+                _logger.LogError("No certificate with thumbprint '{Thumbprint}' was found in the {StoreLocation} store.", thumbprint, _storeLocation);
                 throw new InvalidOperationException(
-                    $"No certificate was found with thumbprint {thumbprint}");
+                    $"No certificate with thumbprint {thumbprint} was found in the {_storeLocation} store.");
             }
 
             _logger.LogInformation("Found certificate with thumbprint '{Thumbprint}'.", thumbprint);

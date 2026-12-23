@@ -73,10 +73,10 @@ public class KeyVaultCertificateProvider : ICertificateProvider
         {
             return await _resiliencePipeline.ExecuteAsync(async ct =>
             {
-                var response = await _certificateClient.GetCertificateAsync(certificateName, ct);
+                var response = await _certificateClient.GetCertificateAsync(certificateName, ct).ConfigureAwait(false);
                 _logger.LogInformation("Read metadata of certificate '{CertificateName}'.", certificateName);
                 return response.Value;
-            }, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -114,7 +114,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
             return await _resiliencePipeline.ExecuteAsync(async ct =>
             {
                 // Step 1: Get certificate metadata to find the secret identifier
-                var certResponse = await _certificateClient.GetCertificateAsync(certificateName, ct);
+                var certResponse = await _certificateClient.GetCertificateAsync(certificateName, ct).ConfigureAwait(false);
                 var cert = certResponse.Value;
 
                 // Use the official SDK class to parse the SecretId URI safely
@@ -125,7 +125,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                     certificateName, secretName);
 
                 // Step 2: Download the secret (which contains the full PFX/PEM)
-                var secretResponse = await _secretClient.GetSecretAsync(secretName, null, ct);
+                var secretResponse = await _secretClient.GetSecretAsync(secretName, null, ct).ConfigureAwait(false);
                 var secretValue = secretResponse.Value;
 
                 if (secretValue.Properties.ContentType == "application/x-pkcs12")
@@ -153,7 +153,7 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 throw new InvalidOperationException(
                     $"Unsupported content type: '{secretValue.Properties.ContentType}'. " +
                     "Expected 'application/x-pkcs12' or 'application/x-pem-file'.");
-            }, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

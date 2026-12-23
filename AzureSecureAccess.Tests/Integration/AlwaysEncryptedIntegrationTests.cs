@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Azure.Core;
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Secrets;
@@ -5,6 +6,7 @@ using AzureSecureAccess.SqlServer;
 using AzureSecureAccess.Tests.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -158,6 +160,36 @@ public class AlwaysEncryptedIntegrationTests(SqlServerTestcontainerFixture fixtu
         Assert.NotEqual(sales.Database, people.Database);
         await EncryptedTable.AssertRoundtripAsync(sales);
         await EncryptedTable.AssertRoundtripAsync(people);
+    }
+
+    [Fact]
+    public async Task EntityFrameworkCore_ReadsAndWritesEncryptedColumns()
+    {
+        var keys = new LocalKeyStoreProvider();
+        var builder = CreateBuilder(await CreateEncryptedDatabaseAsync(keys, LocalKeyPath), keys).WithAlwaysEncrypted();
+
+        await using var connection = await builder.OpenAsync();
+        await using var context = new DemoContext(new DbContextOptionsBuilder<DemoContext>().UseSqlServer(connection).Options);
+        context.Add(new Demo { SecretValue = "from-ef" });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        // The filter travels encrypted too: the column is deterministic.
+        var wanted = "from-ef";
+        Assert.Equal(wanted, (await context.Demo.SingleAsync(d => d.SecretValue == wanted)).SecretValue);
+    }
+
+    private sealed class DemoContext(DbContextOptions<DemoContext> options) : DbContext(options)
+    {
+        public DbSet<Demo> Demo => Set<Demo>();
+    }
+
+    private sealed class Demo
+    {
+        public int Id { get; init; }
+
+        [MaxLength(100)]
+        public required string SecretValue { get; init; }
     }
 
     private static SecureConnectionBuilder CreateBuilder(string connectionString, SqlColumnEncryptionKeyStoreProvider keys) =>

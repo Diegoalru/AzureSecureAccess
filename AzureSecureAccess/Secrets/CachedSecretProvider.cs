@@ -70,6 +70,14 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         => GetOrFetchAsync(secretName, secretVersion, null, cancellationToken);
 
     /// <summary>
+    ///     Forgets the latest value of a secret, so the next read gets it from the source. Values read by version stay.
+    /// </summary>
+    /// <remarks>
+    ///     Useful after writing the secret, or when the service that uses it rejects the cached value.
+    /// </remarks>
+    public void Remove(string secretName) => _cache.Remove(new CacheKey(_source, secretName, null));
+
+    /// <summary>
     ///     Reads the secret again because the given value was rejected by whoever uses it.
     /// </summary>
     /// <remarks>
@@ -92,7 +100,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         }
 
         var secretLock = _locks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
-        await secretLock.WaitAsync(cancellationToken);
+        await secretLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (TryGetCached(cacheKey, rejectedValue, out cachedValue))
@@ -104,8 +112,8 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                 secretName, versionLabel);
 
             var value = secretVersion is null
-                ? await _inner.GetSecretValueAsync(secretName, cancellationToken)
-                : await _inner.GetSecretVersionValueAsync(secretName, secretVersion, cancellationToken);
+                ? await _inner.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false)
+                : await _inner.GetSecretVersionValueAsync(secretName, secretVersion, cancellationToken).ConfigureAwait(false);
             if (value == null)
             {
                 throw new InvalidOperationException(secretVersion is null

@@ -1,4 +1,6 @@
 using Azure;
+using Azure.Core;
+using AzureSecureAccess.Authentication;
 using AzureSecureAccess.Exceptions;
 using AzureSecureAccess.Secrets;
 using AzureSecureAccess.SqlServer;
@@ -22,53 +24,71 @@ public class PasswordRotationTests(SqlServerTestcontainerFixture fixture) : ICla
     private readonly Mock<ISecretReader> _vault = new();
     private readonly ManualClock _clock = new();
 
-    [Fact]
-    public async Task OpenAsync_AfterRotation_UsesTheNewPassword()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenAsync_AfterRotation_UsesTheNewPassword(bool useBuilder)
     {
         await ExecuteAsync($"CREATE LOGIN [{_login}] WITH PASSWORD = '{OldPassword}';");
         SetSecret(OldPassword);
         await using var services = CreateServices();
-        var factory = services.GetRequiredService<ISecureSqlConnectionFactory>();
-        await using (await factory.OpenAsync()) { }
+        var open = CreateOpen(services, useBuilder);
+        await using (await open()) { }
 
         await RotateAsync();
         SetSecret(NewPassword);
 
-        await using (await factory.OpenAsync()) { }
-        await using (await factory.OpenAsync()) { }
+        await using (await open()) { }
+        await using (await open()) { }
         VerifyReads(2);
     }
 
-    [Fact]
-    public async Task OpenAsync_WhenTheSecretIsStillWrong_ReportsTheLoginErrorWithoutFloodingKeyVault()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenAsync_WhenTheSecretIsStillWrong_ReportsTheLoginErrorWithoutFloodingKeyVault(bool useBuilder)
     {
         await ExecuteAsync($"CREATE LOGIN [{_login}] WITH PASSWORD = '{OldPassword}';");
         SetSecret(OldPassword);
         await using var services = CreateServices();
-        var factory = services.GetRequiredService<ISecureSqlConnectionFactory>();
-        await using (await factory.OpenAsync()) { }
+        var open = CreateOpen(services, useBuilder);
+        await using (await open()) { }
 
         await RotateAsync();
 
         for (var i = 0; i < 3; i++)
-            Assert.Equal(18456, (await Assert.ThrowsAsync<SqlException>(() => factory.OpenAsync())).Number);
+            Assert.Equal(18456, (await Assert.ThrowsAsync<SqlException>(open)).Number);
         VerifyReads(2);
     }
 
-    [Fact]
-    public async Task OpenAsync_WhenKeyVaultFailsDuringTheRefresh_ReportsTheLoginError()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenAsync_WhenKeyVaultFailsDuringTheRefresh_ReportsTheLoginError(bool useBuilder)
     {
         await ExecuteAsync($"CREATE LOGIN [{_login}] WITH PASSWORD = '{OldPassword}';");
         SetSecret(OldPassword);
         await using var services = CreateServices();
-        var factory = services.GetRequiredService<ISecureSqlConnectionFactory>();
-        await using (await factory.OpenAsync()) { }
+        var open = CreateOpen(services, useBuilder);
+        await using (await open()) { }
 
         await RotateAsync();
         _vault.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new KeyVaultOperationException("down", new RequestFailedException(503, "down")));
 
-        await Assert.ThrowsAsync<SqlException>(() => factory.OpenAsync());
+        await Assert.ThrowsAsync<SqlException>(open);
+    }
+
+    private static Func<Task<SqlConnection>> CreateOpen(ServiceProvider services, bool useBuilder)
+    {
+        if (!useBuilder)
+            return () => services.GetRequiredService<ISecureSqlConnectionFactory>().OpenAsync();
+
+        // Its own cache wraps this one, which would hide the rotation, so the builder is left without it.
+        var builder = new SecureConnectionBuilder { SecretReaderFactory = (_, _, _) => services.GetRequiredService<ISecretReader>() }
+            .WithCredential(Mock.Of<ICredentialProvider>(c => c.GetCredential() == Mock.Of<TokenCredential>()))
+            .WithConnectionStringFromKeyVault("vault", "sql");
+        return () => builder.OpenAsync();
     }
 
     private ServiceProvider CreateServices() => new ServiceCollection()

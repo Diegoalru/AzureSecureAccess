@@ -144,4 +144,26 @@ public class LocalCertificateProviderTests
         var signature = key.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         Assert.True(publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
+
+    [Theory]
+    [InlineData(StoreLocation.CurrentUser)]
+    [InlineData(StoreLocation.LocalMachine)]
+    public void FromStore_WhenTheCertificateIsMissing_Throws(StoreLocation location)
+        => Assert.Throws<InvalidOperationException>(
+            () => LocalCertificateProvider.FromStore(new string('0', 40), location).GetCertificate());
+
+    [Fact]
+    public async Task GetCertificateAsync_WithACorruptFile_Throws()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, "not a certificate");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => LocalCertificateProvider.FromFile(path).GetCertificateAsync(""));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

@@ -219,6 +219,49 @@ public class SecureConnectionBuilderTests
             .WithConnectionStringFromKeyVault(new Uri(address, UriKind.RelativeOrAbsolute), "sql"));
 
     [Fact]
+    public async Task InvalidConnectionStringInKeyVault_NamesTheSecretWithoutRevealingIt()
+    {
+        var reader = new Mock<ISecretReader>();
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).ReturnsAsync("Server=a;p4ssw0rd=1;");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateKeyVaultBuilder(reader).BuildAsync());
+
+        Assert.Contains("'sql'", ex.Message);
+        Assert.DoesNotContain("p4ssw0rd", ex.ToString());
+    }
+
+    [Fact]
+    public void BlockingOnAsync_WithASynchronizationContext_DoesNotDeadlock()
+    {
+        var reader = new Mock<ISecretReader>();
+        reader.Setup(r => r.GetSecretValueAsync("sql", It.IsAny<CancellationToken>())).Returns(async () =>
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+            return KeyVaultConnectionString;
+        });
+        var builder = CreateKeyVaultBuilder(reader).WithCaching();
+        var finished = false;
+        var thread = new Thread(() =>
+        {
+            // Like the UI thread of a desktop app: continuations wait for a thread that is blocked.
+            SynchronizationContext.SetSynchronizationContext(new BlockedContext());
+            finished = builder.BuildAsync().Wait(TimeSpan.FromSeconds(10));
+        });
+
+        thread.Start();
+        thread.Join();
+
+        Assert.True(finished);
+    }
+
+    private sealed class BlockedContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+        }
+    }
+
+    [Fact]
     public async Task BuildAsync_WithEmptyVaultName_Throws()
         => await Assert.ThrowsAsync<ArgumentException>(() => new SecureConnectionBuilder()
             .WithCredential(new StubCredentialProvider())
