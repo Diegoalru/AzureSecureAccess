@@ -32,7 +32,17 @@ If the connection string is also in Key Vault, the application needs to read sec
 or the `get` permission on secrets.
 
 In SQL Server, step 3 needs `ALTER ANY COLUMN MASTER KEY` and `ALTER ANY COLUMN ENCRYPTION KEY`. The application needs
-`VIEW ANY COLUMN MASTER KEY DEFINITION` and `VIEW ANY COLUMN ENCRYPTION KEY DEFINITION`, which every user has by default.
+`VIEW ANY COLUMN MASTER KEY DEFINITION` and `VIEW ANY COLUMN ENCRYPTION KEY DEFINITION`. SQL Server gives them to every
+user by default; **Azure SQL does not**. For example, for an application with a managed identity, whose name is that of
+its Azure resource:
+
+```sql
+CREATE USER [my-app] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_datareader ADD MEMBER [my-app];
+ALTER ROLE db_datawriter ADD MEMBER [my-app];
+GRANT VIEW ANY COLUMN MASTER KEY DEFINITION TO [my-app];
+GRANT VIEW ANY COLUMN ENCRYPTION KEY DEFINITION TO [my-app];
+```
 
 ## 3. Create the keys in the database
 

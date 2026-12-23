@@ -32,8 +32,8 @@ Every start creates the database again. To finish: `docker compose -f ../AlwaysE
 
 ## Use your own database
 
-1. Follow [the guide](../../docs/always-encrypted-setup.md) up to step 3, and create the table with
-   [schema.sql](schema.sql).
+1. Follow [the guide](../../docs/always-encrypted-setup.md) up to step 3, including the permissions of the application,
+   and create the table with [schema.sql](schema.sql).
 2. Set where the database is, e.g. with environment variables. With a passwordless connection there is no secret at all:
 
    ```bash
@@ -49,6 +49,10 @@ Every start creates the database again. To finish: `docker compose -f ../AlwaysE
 
 Outside development, the API uses the managed identity of the Azure service that hosts it. In development it uses your
 own, from `az login`; there, write `Active Directory Default` in the connection string.
+
+Tried on Azure App Service (Linux, free plan) with a system-assigned identity and Azure SQL, in both ways.
+`./check.sh https://my-app.azurewebsites.net` checks yours. While it is a sample, allow only your own address in the
+access restrictions of the web app.
 
 ## Files
 
