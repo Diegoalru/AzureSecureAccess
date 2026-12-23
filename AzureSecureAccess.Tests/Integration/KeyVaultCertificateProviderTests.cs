@@ -10,8 +10,10 @@ namespace AzureSecureAccess.Tests.Integration;
 [Collection("SqlServerIntegration")]
 public class KeyVaultCertificateProviderTests
 {
-    [Fact]
-    public async Task GetCertificateAsync_DownloadsPrivateKey()
+    [Theory]
+    [InlineData("application/x-pkcs12")]
+    [InlineData("application/x-pem-file")]
+    public async Task GetCertificateAsync_DownloadsPrivateKey(string contentType)
     {
         var settings = IntegrationTestSettings.LoadFromEnvironment();
         if (!settings.ShouldRun)
@@ -38,6 +40,7 @@ public class KeyVaultCertificateProviderTests
         {
             var policy = new CertificatePolicy("Self", subject)
             {
+                ContentType = new CertificateContentType(contentType),
                 Exportable = true,
                 KeyType = "RSA",
                 KeySize = 2048,
