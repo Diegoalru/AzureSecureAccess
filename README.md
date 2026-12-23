@@ -10,10 +10,11 @@ library joins them, so one application can go from an Azure identity to an open,
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.SqlServer;
 
-// Keep the builder (e.g. as a singleton): it holds the cached connection string.
+// Keep the builder (e.g. as a singleton): it holds the cached connection string and keys.
 var builder = new SecureConnectionBuilder()
     .WithCredential(new DefaultCredentialProvider())
     .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
+    .WithAlwaysEncrypted()
     .WithCaching();
 
 await using var connection = await builder.BuildAsync();
@@ -21,7 +22,9 @@ await connection.OpenAsync();
 // Encrypted columns are decrypted transparently. The column master key never leaves Key Vault.
 ```
 
-The stored connection string must contain `Column Encryption Setting=Enabled`.
+In an application with dependency injection, [`AddSecureSqlConnection`](#5-dependency-injection) does the same.
+
+Upgrading from 1.x? See [what changed](#-upgrading-from-1x).
 
 ---
 
@@ -43,15 +46,15 @@ The official packages are enough when:
 
 ## ✨ Features
 
-- **SQL Server Always Encrypted**: Fluent builder that resolves the connection string and registers the Key Vault key store
+- **SQL Server Always Encrypted**: Connections that get their connection string and keys from Key Vault, each with its own identity
 - **Secrets**: Read, write and cache Key Vault secrets
 - **Certificates**: Load X509 certificates with their private key from Key Vault, a file or the OS store
 - **Authentication**: Client secret, certificate, managed identity or `DefaultAzureCredential`
-- **Dependency injection**: `AddAzureSecureAccess` registers the secret and certificate providers
+- **Dependency injection**: `AddAzureSecureAccess` for secrets and certificates, `AddSecureSqlConnection` for ready-to-use connections
 - **Resilience**: A single Polly retry layer that honors `Retry-After`, with specific exceptions
 - **Observability**: Structured logging with `ILogger<T>`, never including secret values
 
-Supports .NET 8, 9, 10 and 11.
+Supports .NET 10 and 11. For .NET 8 or 9, use version 1.4.0.
 
 ---
 
@@ -142,54 +145,44 @@ Notes:
 
 ### 4. SQL Server with Always Encrypted
 
-#### Basic Usage
-
-```csharp
-using AzureSecureAccess.Authentication;
-using AzureSecureAccess.SqlServer;
-using Microsoft.Data.SqlClient;
-
-var credential = new DefaultCredentialProvider();
-
-AlwaysEncryptedProvider.RegisterKeyVaultProvider(credential.GetCredential());
-
-using var connection = new SqlConnection(
-    "Server=myserver.database.windows.net;Database=MyDB;Column Encryption Setting=Enabled;");
-await connection.OpenAsync();
-
-// Encrypted columns are automatically decrypted!
-```
-
-#### Advanced: Fluent Builder with Key Vault Secrets
-
 ```csharp
 using AzureSecureAccess.Authentication;
 using AzureSecureAccess.SqlServer;
 
 // Connection string stored directly
-var connection = new SecureConnectionBuilder()
+var direct = new SecureConnectionBuilder()
     .WithCredential(new ManagedIdentityCredentialProvider())
-    .WithConnectionString("Server=...;Column Encryption Setting=Enabled;")
-    .Build(); // OK for local connection strings
+    .WithConnectionString("Server=...;Database=...;")
+    .WithAlwaysEncrypted();
 
-// Connection string stored in Key Vault (with caching)
-// Keep the builder (e.g. as a singleton): the cache lives in it, not in each connection
-var builder = new SecureConnectionBuilder()
+await using var first = direct.Build();
+
+// Connection string stored in Key Vault
+var stored = new SecureConnectionBuilder()
     .WithCredential(new DefaultCredentialProvider())
     .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
-    .WithCaching(TimeSpan.FromMinutes(45)); // Cache the connection string
+    .WithAlwaysEncrypted()
+    .WithCaching(TimeSpan.FromMinutes(45));
 
-await using var connection = await builder.BuildAsync(); // Required for Key Vault to avoid deadlocks
-await connection.OpenAsync();
+await using var second = await stored.BuildAsync(); // Build() cannot read from Key Vault
 ```
 
-> A new `SecureConnectionBuilder` starts with an empty cache. After rotating the secret, the old value may be used until the cache expires.
-
 Notes:
-- The connection string must contain `Column Encryption Setting=Enabled`, also when it is stored in Key Vault. The library does not add it.
+- Each builder uses its own credential, so one application can read several databases with different identities.
+- Keep and reuse the builder: the cached connection string and column encryption keys live in it. After rotating the secret, the old value may be used until the cache expires.
+- `WithAlwaysEncrypted()` equals `Column Encryption Setting=Enabled`. Without it, the connection string decides.
 - If you set both sources, the direct connection string wins and a warning is logged.
-- The Always Encrypted credential is shared by the whole process: the last one registered is used by every connection.
-- SqlClient accepts custom column encryption providers only once. If your application registers its own, this library throws `InvalidOperationException`.
+- `Authentication=Active Directory ...` in the connection string works without installing another package.
+
+#### Connections created by other code
+
+An ORM or another library may create its own `SqlConnection`. For those, register Key Vault for the whole process:
+
+```csharp
+AlwaysEncryptedProvider.RegisterKeyVaultProvider(new DefaultCredentialProvider().GetCredential());
+```
+
+Their connection string needs `Column Encryption Setting=Enabled`, and all of them share the last credential registered. SqlClient accepts global providers only once: if your application registers its own, this call throws `InvalidOperationException`.
 
 ### 5. Dependency Injection
 
@@ -204,6 +197,38 @@ builder.Services.AddAzureSecureAccess(options =>
 public class MyService(ISecretReader secrets, ICertificateProvider certificates) { /* ... */ }
 ```
 
+Ready-to-use SQL connections:
+
+```csharp
+builder.Services.AddSecureSqlConnection(options => options.ConnectionStringSecretName = "SqlConnectionString");
+
+public class OrderRepository(ISecureSqlConnectionFactory database)
+{
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Orders;";
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+}
+```
+
+With several databases, name each one and, if needed, give it its own identity for the encryption keys:
+
+```csharp
+builder.Services.AddSecureSqlConnection("people", options =>
+{
+    options.ConnectionStringSecretName = "PeopleConnectionString";
+    options.AlwaysEncryptedCredential = new ManagedIdentityCredentialProvider(
+        ManagedIdentityId.FromUserAssignedClientId("client-id"));
+});
+
+public class PeopleRepository([FromKeyedServices("people")] ISecureSqlConnectionFactory database) { /* ... */ }
+```
+
+- `AddSecureSqlConnection` turns on Always Encrypted. Set `EnableAlwaysEncrypted = false` to let the connection string decide.
+- `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, always with the registered `ICredentialProvider`.
 - `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
 - Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.
 - Without your own `ICredentialProvider`, `DefaultCredentialProvider` is used.
@@ -276,8 +301,19 @@ var connection = await new SecureConnectionBuilder()
 
 | Class                     | Purpose                                                                     |
 |---------------------------|-----------------------------------------------------------------------------|
-| `AlwaysEncryptedProvider` | Registers Azure Key Vault provider for Always Encrypted                     |
 | `SecureConnectionBuilder` | Fluent API to build SQL connections with encryption + Key Vault integration |
+| `ISecureSqlConnectionFactory` | Creates or opens connections configured with `AddSecureSqlConnection` |
+| `AlwaysEncryptedProvider` | Registers Key Vault for connections created by other code |
+
+---
+
+## 🔄 Upgrading from 1.x
+
+- **.NET 10 or later is required**, because SqlClient 8 requires it. Stay on 1.4.0 for .NET 8 or 9.
+- **SqlClient goes from 6 to 8.** Among [its changes](https://github.com/dotnet/SqlClient/blob/main/release-notes/8.0/8.0.0.md), waiting for a pooled connection now counts toward `Connect Timeout`, and `MultiSubnetFailover` is on by default.
+- **`SecureConnectionBuilder` no longer registers a credential for the whole process.** If other code relied on that, call `AlwaysEncryptedProvider.RegisterKeyVaultProvider`.
+- **Column encryption providers your application registers globally are not used by connections from this library**, except the ones built into SqlClient.
+- **Exception and log messages are in English.** Check any alert or test that looks for the Spanish text.
 
 ---
 
@@ -323,7 +359,7 @@ dotnet test --filter "Category!=SqlServerIntegration"
 
 ### Integration Tests (Key Vault + Always Encrypted)
 
-They need Docker, which runs SQL Server. Those that also need Azure are skipped unless `RUN_INTEGRATION_TESTS=true` is set.
+They need Docker, which runs SQL Server. Most use a local key instead of Key Vault. Those that also need Azure are skipped unless `RUN_INTEGRATION_TESTS=true` is set.
 
 Required environment variables:
 
@@ -333,7 +369,6 @@ Required environment variables:
 - `AZURE_CLIENT_SECRET`
 - `AZURE_KEYVAULT_KEY_ID`
 - `AZURE_KEYVAULT_NAME`
-- `AZURE_TESTS_KEEP_DB=true` (optional, skips DB cleanup for debugging)
 
 Instead of `AZURE_KEYVAULT_KEY_ID` you can set:
 
@@ -359,8 +394,8 @@ GitHub Actions runs the unit tests, and those that only need SQL Server, on ever
 `Version` and `AssemblyVersion` in the project file, merge to `master`, and push a tag with the same number:
 
 ```bash
-git tag 1.4.0
-git push origin 1.4.0
+git tag 2.0.0
+git push origin 2.0.0
 ```
 
 ## License
