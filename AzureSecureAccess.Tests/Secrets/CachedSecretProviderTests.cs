@@ -1,4 +1,8 @@
+using Azure;
+using Azure.Security.KeyVault.Secrets;
 using AzureSecureAccess.Secrets;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace AzureSecureAccess.Tests.Secrets;
@@ -113,6 +117,59 @@ public class CachedSecretProviderTests
         Assert.Equal("fast-value", await provider.GetSecretValueAsync("fast").WaitAsync(TimeSpan.FromSeconds(10)));
         slow.SetResult("slow-value");
         Assert.Equal("slow-value", await pending);
+    }
+
+    [Fact]
+    public async Task SharedCache_DifferentVaults_DoNotMixSecrets()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var a = WithSharedCache(CreateVaultReader("https://a.vault.azure.net/", "value-a").Reader, cache);
+        using var b = WithSharedCache(CreateVaultReader("https://b.vault.azure.net/", "value-b").Reader, cache);
+
+        Assert.Equal("value-a", await a.GetSecretValueAsync("same-name"));
+        Assert.Equal("value-b", await b.GetSecretValueAsync("same-name"));
+    }
+
+    [Fact]
+    public async Task SharedCache_SameVault_SharesEntries()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var second = CreateVaultReader("https://a.vault.azure.net", "second");
+        using var a = WithSharedCache(CreateVaultReader("https://a.vault.azure.net/", "first").Reader, cache);
+        using var b = WithSharedCache(second.Reader, cache);
+
+        await a.GetSecretValueAsync("name");
+
+        Assert.Equal("first", await b.GetSecretValueAsync("name"));
+        second.Client.Verify(c => c.GetSecretAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SharedCache_CustomReaders_ShareEntriesOnlyWhenTheSameObject()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var inner = new CountingSecretProvider("one");
+        using var a = WithSharedCache(inner, cache);
+        using var sameReader = WithSharedCache(inner, cache);
+        using var otherReader = WithSharedCache(new CountingSecretProvider("two"), cache);
+
+        await a.GetSecretValueAsync("name");
+        await sameReader.GetSecretValueAsync("name");
+
+        Assert.Equal(1, inner.ValueCalls);
+        Assert.Equal("two", await otherReader.GetSecretValueAsync("name"));
+    }
+
+    private static CachedSecretProvider WithSharedCache(ISecretReader reader, IMemoryCache cache)
+        => new(reader, cache, null, NullLogger<CachedSecretProvider>.Instance);
+
+    private static (KeyVaultSecretProvider Reader, Mock<SecretClient> Client) CreateVaultReader(string vaultUri, string value)
+    {
+        var client = new Mock<SecretClient>();
+        client.SetupGet(c => c.VaultUri).Returns(new Uri(vaultUri));
+        client.Setup(c => c.GetSecretAsync(It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(new KeyVaultSecret("name", value), Mock.Of<Response>()));
+        return (new KeyVaultSecretProvider(client.Object), client);
     }
 
     private sealed class CountingSecretProvider(string value) : ISecretReader

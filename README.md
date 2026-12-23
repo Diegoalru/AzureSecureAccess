@@ -75,6 +75,8 @@ using var cachedProvider = new CachedSecretProvider(baseProvider, TimeSpan.FromM
 string secret = await cachedProvider.GetSecretValueAsync("ApiKey");
 ```
 
+You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault.
+
 ### 3. Working with Certificates
 
 ```csharp

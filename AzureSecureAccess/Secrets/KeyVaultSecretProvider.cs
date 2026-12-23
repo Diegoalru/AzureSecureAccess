@@ -56,6 +56,8 @@ public class KeyVaultSecretProvider : ISecretManager
     {
     }
 
+    internal Uri? VaultUri => _secretClient.VaultUri;
+
     #region Secret Operations
 
     public Task<string> GetSecretValueAsync(string secretName)

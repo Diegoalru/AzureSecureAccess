@@ -14,11 +14,12 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     private readonly bool _ownsCache;
     private readonly TimeSpan _cacheDuration;
     private readonly ISecretReader _inner;
+    private readonly object _source;
     private readonly ILogger<CachedSecretProvider> _logger;
 
     // One lock per secret, so a slow read only delays callers of that same secret. Never disposed: a read may still
     // be in flight, and without a wait handle there is nothing to release.
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+    private readonly ConcurrentDictionary<CacheKey, SemaphoreSlim> _locks = new();
 
     public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null)
         : this(inner, cacheDuration, NullLogger<CachedSecretProvider>.Instance)
@@ -35,12 +36,14 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     ///     Uses your own cache, which is not disposed with this instance.
     /// </summary>
     /// <remarks>
-    ///     Entries are identified by secret name only. Do not share one cache between different vaults: secrets with
-    ///     the same name would be mixed up.
+    ///     Several instances can share one cache. Those reading the same Key Vault share its entries, whatever their
+    ///     credentials; different vaults never mix. Any other <see cref="ISecretReader" /> only shares entries with
+    ///     instances that wrap the same object.
     /// </remarks>
     public CachedSecretProvider(ISecretReader inner, IMemoryCache cache, TimeSpan? cacheDuration, ILogger<CachedSecretProvider> logger)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+        _source = GetSource(inner);
         _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         _cacheDuration = cacheDuration ?? TimeSpan.FromMinutes(45);
         _logger = logger ?? NullLogger<CachedSecretProvider>.Instance;
@@ -60,17 +63,18 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         => GetSecretValueAsync(secretName, CancellationToken.None);
 
     public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken)
-        => GetOrFetchAsync($"secret:{secretName}", secretName, null, cancellationToken);
+        => GetOrFetchAsync(secretName, null, cancellationToken);
 
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion)
         => GetSecretVersionValueAsync(secretName, secretVersion, CancellationToken.None);
 
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken)
-        => GetOrFetchAsync($"secret:{secretName}:{secretVersion}", secretName, secretVersion, cancellationToken);
+        => GetOrFetchAsync(secretName, secretVersion, cancellationToken);
 
-    private async Task<string> GetOrFetchAsync(string cacheKey, string secretName, string? secretVersion, CancellationToken cancellationToken)
+    private async Task<string> GetOrFetchAsync(string secretName, string? secretVersion, CancellationToken cancellationToken)
     {
         var versionLabel = secretVersion ?? "actual";
+        var cacheKey = new CacheKey(_source, secretName, secretVersion);
 
         if (_cache.TryGetValue(cacheKey, out string? cachedValue))
         {
@@ -109,4 +113,13 @@ public class CachedSecretProvider : ISecretReader, IDisposable
             secretLock.Release();
         }
     }
+
+    private static object GetSource(ISecretReader reader) => reader switch
+    {
+        KeyVaultSecretProvider { VaultUri: { } vaultUri } => vaultUri,
+        CachedSecretProvider cached => cached._source,
+        _ => reader
+    };
+
+    private sealed record CacheKey(object Source, string SecretName, string? SecretVersion);
 }
