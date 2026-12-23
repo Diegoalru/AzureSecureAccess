@@ -30,6 +30,21 @@ jobs:
       - name: Unit tests on every target framework
         run: dotnet test --solution AzureSecureAccess.sln -c Release --filter-not-trait "Category=SqlServerIntegration"
 
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Pack, checking that nothing public breaks
+        run: dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c Release --output artifacts
+
   sql-server:
     # The tests that also need Azure are skipped.
     runs-on: ubuntu-latest
@@ -45,3 +60,10 @@ jobs:
             11.0.x
       - name: Tests against SQL Server in Docker
         run: dotnet test --solution AzureSecureAccess.sln -c Release -f net10.0 --filter-trait "Category=SqlServerIntegration"
+      - name: The demo still works
+        working-directory: samples/AlwaysEncryptedDemo
+        run: |
+          docker compose up --wait
+          dotnet run | tee demo.log
+          grep -q "Your application reads:  Migraine" demo.log
+          grep -q "SQL Server stores:       0x" demo.log
