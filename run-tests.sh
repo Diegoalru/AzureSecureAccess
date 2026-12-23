@@ -1,19 +1,29 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 # Load environment variables from .env if it exists
 if [ -f .env ]; then
     echo "Loading environment variables from .env..."
-    # Export variables (ignoring comments and using xargs to clean whitespace)
-    export $(grep -v '^#' .env | xargs)
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            '' | '#'*) continue ;;
+            *=*) ;;
+            *) continue ;;
+        esac
+        value="${line#*=}"
+        # Surrounding quotes are optional.
+        case "$value" in
+            \"*\" | \'*\') value="${value:1:${#value}-2}" ;;
+        esac
+        export "${line%%=*}=$value"
+    done < .env
 fi
 
-# Summary of run
 if [ "${RUN_INTEGRATION_TESTS:-false}" = "true" ]; then
-    echo "RUN_INTEGRATION_TESTS is ENABLED. Key Vault integration will be tested."
+    echo "Running every test. Needs Docker and the Azure settings."
+    dotnet test AzureSecureAccess.sln
 else
-    echo "RUN_INTEGRATION_TESTS is DISABLED. Running unit tests only (fast mode)."
+    echo "RUN_INTEGRATION_TESTS is not 'true'. Running unit tests only."
+    dotnet test AzureSecureAccess.sln --filter "Category!=SqlServerIntegration"
 fi
-
-echo "Running tests for all target frameworks..."
-dotnet test AzureSecureAccess.sln

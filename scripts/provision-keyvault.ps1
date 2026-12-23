@@ -28,6 +28,7 @@ Write-Host "Registering the Key Vault resource provider..."
 Invoke-Az provider register --namespace Microsoft.KeyVault --subscription $Subscription --wait | Out-Null
 
 Write-Host "Creating resource group..."
+$groupExisted = (Invoke-Az group exists --name $ResourceGroup --subscription $Subscription) -eq "true"
 Invoke-Az group create --name $ResourceGroup --location $Location --subscription $Subscription | Out-Null
 
 # Azure creates vaults with RBAC by default, which ignores access policies. Policies are used here because
@@ -70,7 +71,11 @@ $envPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPa
 
 Write-Host ""
 Write-Host "Settings, including the client secret, were written to $envPath"
-Write-Host "To remove everything:"
-Write-Host "  az group delete --name $ResourceGroup --subscription $Subscription"
+Write-Host "To remove what this run created:"
+if ($groupExisted) {
+  Write-Host "  az keyvault delete --name $KeyVaultName --subscription $Subscription"
+} else {
+  Write-Host "  az group delete --name $ResourceGroup --subscription $Subscription"
+}
 Write-Host "  az keyvault purge --name $KeyVaultName --subscription $Subscription"
 Write-Host "  az ad app delete --id $appId"

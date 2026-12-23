@@ -41,7 +41,11 @@ END_DATE=$(date -u -d "+${SECRET_VALID_DAYS} days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/nu
 echo "Registering the Key Vault resource provider..."
 az provider register --namespace Microsoft.KeyVault --subscription "$SUBSCRIPTION" --wait 1>/dev/null
 
+# Only what this run creates is listed for removal at the end.
+CLEANUP=()
+
 echo "Creating/Updating Resource group..."
+RG_EXISTED=$(az group exists --name "$RG" --subscription "$SUBSCRIPTION" | tr -d '\r')
 az group create --name "$RG" --location "$LOCATION" --subscription "$SUBSCRIPTION" 1>/dev/null
 
 echo "Ensuring Key Vault exists..."
@@ -51,6 +55,12 @@ if ! az keyvault show --name "$KV_NAME" --resource-group "$RG" --subscription "$
   # because they apply immediately and are scoped to this vault only.
   az keyvault create --name "$KV_NAME" --resource-group "$RG" --location "$LOCATION" \
     --enable-rbac-authorization false --retention-days 7 --subscription "$SUBSCRIPTION" 1>/dev/null
+  if [[ "$RG_EXISTED" == "true" ]]; then
+    CLEANUP+=("az keyvault delete --name $KV_NAME --subscription $SUBSCRIPTION")
+  else
+    CLEANUP+=("az group delete --name $RG --subscription $SUBSCRIPTION")
+  fi
+  CLEANUP+=("az keyvault purge --name $KV_NAME --subscription $SUBSCRIPTION")
 else
   echo "Key Vault '$KV_NAME' already exists. Skipping creation."
 fi
@@ -67,20 +77,27 @@ KEY_ID=$(az keyvault key create \
   --query key.kid -o tsv)
 
 echo "Creating/Updating app registration..."
-# Check if app already exists
-APP_ID=$(az ad app list --display-name "$APP_NAME" --query "[0].appId" -o tsv)
+# Exact match: --display-name also returns every app whose name starts with the given text.
+APP_IDS=$(az ad app list --filter "displayName eq '${APP_NAME//\'/\'\'}'" --query "[].appId" -o tsv | tr -d '\r')
+if [[ "$APP_IDS" == *$'\n'* ]]; then
+  echo "Several app registrations are named '$APP_NAME'. Use a different name." >&2
+  exit 1
+fi
+APP_ID="$APP_IDS"
 if [[ -z "$APP_ID" ]]; then
   echo "Creating app registration..."
   APP_ID=$(az ad app create --display-name "$APP_NAME" --query appId -o tsv)
   echo "Creating service principal..."
   az ad sp create --id "$APP_ID" 1>/dev/null
+  CLEANUP+=("az ad app delete --id $APP_ID")
 else
   echo "App registration '$APP_NAME' already exists (AppId: $APP_ID)."
 fi
 
 TENANT_ID=$(az account show --subscription "$SUBSCRIPTION" --query tenantId -o tsv)
-echo "Resetting client secret..."
-CLIENT_SECRET=$(az ad app credential reset --id "$APP_ID" --end-date "$END_DATE" \
+echo "Adding a client secret..."
+# --append keeps the credentials an existing app already has.
+CLIENT_SECRET=$(az ad app credential reset --id "$APP_ID" --append --end-date "$END_DATE" \
   --query password -o tsv --only-show-errors)
 
 # Always Encrypted also signs and verifies the column encryption key.
@@ -108,7 +125,7 @@ EOF
 
 echo ""
 echo "Settings, including the client secret, were written to $ENV_FILE"
-echo "To remove everything:"
-echo "  az group delete --name $RG --subscription $SUBSCRIPTION"
-echo "  az keyvault purge --name $KV_NAME --subscription $SUBSCRIPTION"
-echo "  az ad app delete --id $APP_ID"
+if [[ ${#CLEANUP[@]} -gt 0 ]]; then
+  echo "To remove what this run created:"
+  printf '  %s\n' "${CLEANUP[@]}"
+fi
