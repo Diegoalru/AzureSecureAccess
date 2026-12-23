@@ -2,46 +2,75 @@ param(
   [Parameter(Mandatory = $true)][string]$ResourceGroup,
   [Parameter(Mandatory = $true)][string]$Location,
   [Parameter(Mandatory = $true)][string]$KeyVaultName,
-  [Parameter(Mandatory = $true)][string]$AppName
+  [Parameter(Mandatory = $true)][string]$AppName,
+  # Defaults to the active subscription of the Azure CLI.
+  [string]$Subscription,
+  # Receives the client secret. Keep it out of source control (.env is git-ignored).
+  [string]$EnvFile = ".env",
+  [int]$SecretValidDays = 30
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-Write-Host "Creating resource group..."
-az group create --name $ResourceGroup --location $Location | Out-Null
+function Invoke-Az {
+  $output = & az @args
+  if ($LASTEXITCODE -ne 0) { throw "az $($args[0..2] -join ' ') failed with exit code $LASTEXITCODE." }
+  $output
+}
 
+if (Test-Path $EnvFile) { throw "$EnvFile already exists. Move it or pass another -EnvFile." }
+
+if (-not $Subscription) { $Subscription = Invoke-Az account show --query id -o tsv }
+$tenantId = Invoke-Az account show --subscription $Subscription --query tenantId -o tsv
+
+Write-Host "Registering the Key Vault resource provider..."
+Invoke-Az provider register --namespace Microsoft.KeyVault --subscription $Subscription --wait | Out-Null
+
+Write-Host "Creating resource group..."
+Invoke-Az group create --name $ResourceGroup --location $Location --subscription $Subscription | Out-Null
+
+# Azure creates vaults with RBAC by default, which ignores access policies. Policies are used here because
+# they apply immediately and are scoped to this vault only.
 Write-Host "Creating Key Vault..."
-az keyvault create --name $KeyVaultName --resource-group $ResourceGroup --location $Location | Out-Null
+Invoke-Az keyvault create --name $KeyVaultName --resource-group $ResourceGroup --location $Location `
+  --enable-rbac-authorization false --retention-days 7 --subscription $Subscription | Out-Null
 
 Write-Host "Creating RSA key for Always Encrypted..."
-$keyName = "always-encrypted-key"
-$keyId = az keyvault key create `
-  --vault-name $KeyVaultName `
-  --name $keyName `
-  --kty RSA `
-  --size 2048 `
-  --query key.kid -o tsv
+$keyId = Invoke-Az keyvault key create --vault-name $KeyVaultName --name "always-encrypted-key" `
+  --kty RSA --size 2048 --subscription $Subscription --query key.kid -o tsv
 
-Write-Host "Creating app registration + client secret..."
-$appId = az ad app create --display-name $AppName --query appId -o tsv
-$spId = az ad sp create --id $appId --query id -o tsv
-$tenantId = az account show --query tenantId -o tsv
-$clientSecret = az ad app credential reset --id $appId --query password -o tsv
+Write-Host "Creating app registration..."
+$appId = Invoke-Az ad app create --display-name $AppName --query appId -o tsv
+$spId = Invoke-Az ad sp create --id $appId --query id -o tsv
 
+# Always Encrypted also signs and verifies the column encryption key.
 Write-Host "Setting Key Vault access policy for key, secret, and certificate operations..."
-az keyvault set-policy `
-  --name $KeyVaultName `
-  --spn $appId `
-  --key-permissions get list wrapKey unwrapKey encrypt decrypt `
+Invoke-Az keyvault set-policy --name $KeyVaultName --object-id $spId `
+  --key-permissions get wrapKey unwrapKey sign verify `
   --secret-permissions get list set delete purge `
-  --certificate-permissions get list create delete purge | Out-Null
+  --certificate-permissions get list create delete purge `
+  --subscription $Subscription | Out-Null
+
+Write-Host "Creating client secret (valid for $SecretValidDays days)..."
+$endDate = (Get-Date).ToUniversalTime().AddDays($SecretValidDays).ToString("yyyy-MM-ddTHH:mm:ssZ")
+$clientSecret = Invoke-Az ad app credential reset --id $appId --end-date $endDate --query password -o tsv --only-show-errors
+
+# LF endings, so run-tests.sh can load the file too.
+$lines = @(
+  "RUN_INTEGRATION_TESTS=true"
+  "AZURE_TENANT_ID=$tenantId"
+  "AZURE_CLIENT_ID=$appId"
+  "AZURE_CLIENT_SECRET=$clientSecret"
+  "AZURE_KEYVAULT_KEY_ID=$keyId"
+  "AZURE_KEYVAULT_NAME=$KeyVaultName"
+)
+$envPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EnvFile)
+[System.IO.File]::WriteAllText($envPath, ($lines -join "`n") + "`n")
 
 Write-Host ""
-Write-Host "Export these environment variables:"
-Write-Host "RUN_INTEGRATION_TESTS=true"
-Write-Host "AZURE_TENANT_ID=$tenantId"
-Write-Host "AZURE_CLIENT_ID=$appId"
-Write-Host "AZURE_CLIENT_SECRET=$clientSecret"
-Write-Host "AZURE_KEYVAULT_KEY_ID=$keyId"
-Write-Host "AZURE_KEYVAULT_NAME=$KeyVaultName"
+Write-Host "Settings, including the client secret, were written to $envPath"
+Write-Host "To remove everything:"
+Write-Host "  az group delete --name $ResourceGroup --subscription $Subscription"
+Write-Host "  az keyvault purge --name $KeyVaultName --subscription $Subscription"
+Write-Host "  az ad app delete --id $appId"
