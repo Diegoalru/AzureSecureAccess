@@ -93,7 +93,7 @@ var certWithPrivateKey = await kvCertProvider.GetCertificateAsync("MyCertificate
 ```
 
 Notes:
-- PEM secrets (`application/x-pem-file`) are supported on .NET 8+ and load using the native PEM APIs.
+- PEM secrets (`application/x-pem-file`) load with their private key on every supported framework. If the certificate is not exportable, Key Vault omits the key and only the public certificate is returned.
 
 ### 4. SQL Server with Always Encrypted
 

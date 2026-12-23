@@ -1,5 +1,4 @@
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using Azure;
 using Azure.Core;
 using Azure.Security.KeyVault.Certificates;
@@ -130,23 +129,20 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 if (secretValue.Properties.ContentType == "application/x-pkcs12")
                 {
                     _logger.LogInformation("Certificado '{CertificateName}' (PKCS#12) descargado con éxito.", certificateName);
-                    var pfxBytes = Convert.FromBase64String(secretValue.Value);
-#if NET9_0_OR_GREATER
-                    return X509CertificateLoader.LoadPkcs12(pfxBytes, null);
-#else
-                    return new X509Certificate2(pfxBytes);
-#endif
+                    return LoadPkcs12(Convert.FromBase64String(secretValue.Value));
                 }
 
                 if (secretValue.Properties.ContentType == "application/x-pem-file")
                 {
+                    var pemCertificate = LoadPem(secretValue.Value);
+                    if (!pemCertificate.HasPrivateKey)
+                    {
+                        _logger.LogWarning("El certificado '{CertificateName}' (PEM) no incluye clave privada; es posible que no sea exportable.",
+                            certificateName);
+                    }
+
                     _logger.LogInformation("Certificado '{CertificateName}' (PEM) descargado con éxito.", certificateName);
-#if NET9_0_OR_GREATER
-                    return X509CertificateLoader.LoadCertificate(
-                        Encoding.UTF8.GetBytes(secretValue.Value));
-#else
-                    return X509Certificate2.CreateFromPem(secretValue.Value);
-#endif
+                    return pemCertificate;
                 }
 
                 _logger.LogError("Tipo de contenido '{ContentType}' no soportado para el certificado '{CertificateName}'.", 
@@ -169,5 +165,32 @@ public class KeyVaultCertificateProvider : ICertificateProvider
             throw new InvalidOperationException(
                 $"Error inesperado al descargar el certificado '{certificateName}' con clave privada.", ex);
         }
+    }
+
+    private static X509Certificate2 LoadPem(string pem)
+    {
+        // Key Vault only includes the private key when the certificate is exportable.
+        if (!pem.Contains("PRIVATE KEY-----", StringComparison.Ordinal))
+            return X509Certificate2.CreateFromPem(pem);
+
+        var certificate = X509Certificate2.CreateFromPem(pem, pem);
+        if (!OperatingSystem.IsWindows())
+            return certificate;
+
+        // On Windows, CreateFromPem yields an ephemeral key that SChannel (TLS) rejects.
+        // Round-tripping through PKCS#12 gives the same kind of key as the PFX path.
+        using (certificate)
+        {
+            return LoadPkcs12(certificate.Export(X509ContentType.Pkcs12));
+        }
+    }
+
+    private static X509Certificate2 LoadPkcs12(byte[] pfxBytes)
+    {
+#if NET9_0_OR_GREATER
+        return X509CertificateLoader.LoadPkcs12(pfxBytes, null);
+#else
+        return new X509Certificate2(pfxBytes);
+#endif
     }
 }
