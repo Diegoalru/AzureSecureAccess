@@ -125,14 +125,17 @@ var connection = new SecureConnectionBuilder()
     .Build(); // OK for local connection strings
 
 // Connection string stored in Key Vault (with caching)
-var connection = await new SecureConnectionBuilder()
+// Keep the builder (e.g. as a singleton): the cache lives in it, not in each connection
+var builder = new SecureConnectionBuilder()
     .WithCredential(new DefaultCredentialProvider())
     .WithConnectionStringFromKeyVault("my-keyvault", "SqlConnectionString")
-    .WithCaching(TimeSpan.FromMinutes(45)) // Cache the connection string
-    .BuildAsync(); // Required for Key Vault to avoid deadlocks
+    .WithCaching(TimeSpan.FromMinutes(45)); // Cache the connection string
 
+await using var connection = await builder.BuildAsync(); // Required for Key Vault to avoid deadlocks
 await connection.OpenAsync();
 ```
+
+> A new `SecureConnectionBuilder` starts with an empty cache. After rotating the secret, the old value may be used until the cache expires.
 
 ### 5. Resilience and Error Handling
 

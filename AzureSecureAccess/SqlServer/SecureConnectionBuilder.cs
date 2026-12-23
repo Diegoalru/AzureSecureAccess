@@ -19,6 +19,14 @@ public class SecureConnectionBuilder
     private bool _enableCaching;
     private string? _keyVaultName;
     private ILoggerFactory? _loggerFactory;
+    private readonly object _secretReaderLock = new();
+    private ISecretReader? _cachedSecretReader;
+
+    /// <summary>
+    ///     Creates the reader that talks to Key Vault. Replaceable in unit tests.
+    /// </summary>
+    internal Func<string, TokenCredential, ILogger<KeyVaultSecretProvider>, ISecretReader> SecretReaderFactory { get; init; } =
+        (keyVaultName, credential, logger) => new KeyVaultSecretProvider(keyVaultName, credential, logger);
 
     /// <summary>
     ///     Sets the Azure credential to use for Key Vault and Always Encrypted.
@@ -26,6 +34,7 @@ public class SecureConnectionBuilder
     public SecureConnectionBuilder WithCredential(ICredentialProvider provider)
     {
         _credential = provider.GetCredential();
+        ResetCachedSecretReader();
         return this;
     }
 
@@ -45,16 +54,23 @@ public class SecureConnectionBuilder
     {
         _keyVaultName = keyVaultName;
         _connectionStringSecretName = secretName;
+        ResetCachedSecretReader();
         return this;
     }
 
     /// <summary>
     ///     Enables in-memory caching for Key Vault secret retrieval.
     /// </summary>
+    /// <remarks>
+    ///     The cache belongs to this builder: keep and reuse the same instance across
+    ///     <see cref="BuildAsync" /> calls to benefit from it. Changing the credential, vault, cache
+    ///     or logging configuration discards the cached value.
+    /// </remarks>
     public SecureConnectionBuilder WithCaching(TimeSpan? cacheDuration = null)
     {
         _enableCaching = true;
         _cacheDuration = cacheDuration;
+        ResetCachedSecretReader();
         return this;
     }
 
@@ -64,6 +80,7 @@ public class SecureConnectionBuilder
     public SecureConnectionBuilder WithLoggerFactory(ILoggerFactory loggerFactory)
     {
         _loggerFactory = loggerFactory;
+        ResetCachedSecretReader();
         return this;
     }
 
@@ -145,20 +162,36 @@ public class SecureConnectionBuilder
         logger.LogDebug("Resolviendo connection string desde Key Vault '{VaultName}' (Secreto: '{SecretName}').", 
             _keyVaultName, _connectionStringSecretName);
 
-        var baseLogger = _loggerFactory?.CreateLogger<KeyVaultSecretProvider>() ?? NullLogger<KeyVaultSecretProvider>.Instance;
-        var baseProvider = new KeyVaultSecretProvider(_keyVaultName, _credential!, baseLogger);
-
-        ISecretReader provider;
-        if (_enableCaching)
-        {
-            var cachedLogger = _loggerFactory?.CreateLogger<CachedSecretProvider>() ?? NullLogger<CachedSecretProvider>.Instance;
-            provider = new CachedSecretProvider(baseProvider, _cacheDuration, cachedLogger);
-        }
-        else
-        {
-            provider = baseProvider;
-        }
-
+        var provider = GetSecretReader(_keyVaultName, _credential!);
         return await provider.GetSecretValueAsync(_connectionStringSecretName);
+    }
+
+    private ISecretReader GetSecretReader(string keyVaultName, TokenCredential credential)
+    {
+        if (!_enableCaching)
+            return CreateSecretReader(keyVaultName, credential);
+
+        lock (_secretReaderLock)
+        {
+            return _cachedSecretReader ??= new CachedSecretProvider(
+                CreateSecretReader(keyVaultName, credential),
+                _cacheDuration,
+                _loggerFactory?.CreateLogger<CachedSecretProvider>() ?? NullLogger<CachedSecretProvider>.Instance);
+        }
+    }
+
+    private ISecretReader CreateSecretReader(string keyVaultName, TokenCredential credential)
+    {
+        var logger = _loggerFactory?.CreateLogger<KeyVaultSecretProvider>() ?? NullLogger<KeyVaultSecretProvider>.Instance;
+        return SecretReaderFactory(keyVaultName, credential, logger);
+    }
+
+    private void ResetCachedSecretReader()
+    {
+        // Not disposed: a concurrent BuildAsync may still be using it. It only holds managed memory.
+        lock (_secretReaderLock)
+        {
+            _cachedSecretReader = null;
+        }
     }
 }
