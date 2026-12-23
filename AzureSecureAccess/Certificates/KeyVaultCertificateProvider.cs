@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using Azure;
 using Azure.Core;
+using Azure.Identity;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Secrets;
 using AzureSecureAccess.Exceptions;
@@ -102,6 +103,12 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 certificateName, ex.Status);
             throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
         }
+        catch (AuthenticationFailedException ex)
+        {
+            _logger.LogError(ex, "No se pudo autenticar en Azure al acceder al certificado '{CertificateName}'.", certificateName);
+            throw new KeyVaultAuthenticationException(
+                $"No se pudo autenticar en Azure al acceder al certificado '{certificateName}'.", ex);
+        }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
             _logger.LogCritical(ex, "Error inesperado al obtener el certificado '{CertificateName}'.", certificateName);
@@ -143,12 +150,13 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 if (secretValue.Properties.ContentType == "application/x-pkcs12")
                 {
                     _logger.LogInformation("Certificado '{CertificateName}' (PKCS#12) descargado con éxito.", certificateName);
-                    return LoadPkcs12(Convert.FromBase64String(secretValue.Value));
+                    return CertificateLoader.LoadPkcs12(Convert.FromBase64String(secretValue.Value), null);
                 }
 
                 if (secretValue.Properties.ContentType == "application/x-pem-file")
                 {
-                    var pemCertificate = LoadPem(secretValue.Value);
+                    // Key Vault only includes the private key when the certificate is exportable.
+                    var pemCertificate = CertificateLoader.LoadPem(secretValue.Value);
                     if (!pemCertificate.HasPrivateKey)
                     {
                         _logger.LogWarning("El certificado '{CertificateName}' (PEM) no incluye clave privada; es posible que no sea exportable.",
@@ -176,6 +184,12 @@ public class KeyVaultCertificateProvider : ICertificateProvider
                 certificateName, ex.Status);
             throw ResiliencePipelineProvider.MapException(ex, certificateName, "certificado");
         }
+        catch (AuthenticationFailedException ex)
+        {
+            _logger.LogError(ex, "No se pudo autenticar en Azure al acceder al certificado '{CertificateName}'.", certificateName);
+            throw new KeyVaultAuthenticationException(
+                $"No se pudo autenticar en Azure al acceder al certificado '{certificateName}'.", ex);
+        }
         catch (Exception ex) when (ex is not KeyVaultException)
         {
             _logger.LogCritical(ex, "Error inesperado al descargar el certificado '{CertificateName}' con clave privada.", 
@@ -183,32 +197,5 @@ public class KeyVaultCertificateProvider : ICertificateProvider
             throw new InvalidOperationException(
                 $"Error inesperado al descargar el certificado '{certificateName}' con clave privada.", ex);
         }
-    }
-
-    private static X509Certificate2 LoadPem(string pem)
-    {
-        // Key Vault only includes the private key when the certificate is exportable.
-        if (!pem.Contains("PRIVATE KEY-----", StringComparison.Ordinal))
-            return X509Certificate2.CreateFromPem(pem);
-
-        var certificate = X509Certificate2.CreateFromPem(pem, pem);
-        if (!OperatingSystem.IsWindows())
-            return certificate;
-
-        // On Windows, CreateFromPem yields an ephemeral key that SChannel (TLS) rejects.
-        // Round-tripping through PKCS#12 gives the same kind of key as the PFX path.
-        using (certificate)
-        {
-            return LoadPkcs12(certificate.Export(X509ContentType.Pkcs12));
-        }
-    }
-
-    private static X509Certificate2 LoadPkcs12(byte[] pfxBytes)
-    {
-#if NET9_0_OR_GREATER
-        return X509CertificateLoader.LoadPkcs12(pfxBytes, null);
-#else
-        return new X509Certificate2(pfxBytes);
-#endif
     }
 }

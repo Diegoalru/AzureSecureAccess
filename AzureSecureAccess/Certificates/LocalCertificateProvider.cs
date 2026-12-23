@@ -11,11 +11,13 @@ public class LocalCertificateProvider : ICertificateProvider
 {
     private readonly string? _certificatePath;
     private readonly string? _thumbprint;
+    private readonly string? _password;
     private readonly ILogger<LocalCertificateProvider> _logger;
 
-    private LocalCertificateProvider(string? certificatePath, string? thumbprint, ILogger<LocalCertificateProvider>? logger = null)
+    private LocalCertificateProvider(string? certificatePath, string? password, string? thumbprint, ILogger<LocalCertificateProvider>? logger)
     {
         _certificatePath = certificatePath;
+        _password = password;
         _thumbprint = thumbprint;
         _logger = logger ?? NullLogger<LocalCertificateProvider>.Instance;
     }
@@ -36,7 +38,15 @@ public class LocalCertificateProvider : ICertificateProvider
     /// </summary>
     public static LocalCertificateProvider FromFile(string certificatePath, ILogger<LocalCertificateProvider>? logger = null)
     {
-        return new LocalCertificateProvider(certificatePath, null, logger);
+        return new LocalCertificateProvider(certificatePath, null, null, logger);
+    }
+
+    /// <summary>
+    ///     Creates a provider that loads a password-protected PKCS#12 (.pfx) or PEM file.
+    /// </summary>
+    public static LocalCertificateProvider FromFile(string certificatePath, string password, ILogger<LocalCertificateProvider>? logger = null)
+    {
+        return new LocalCertificateProvider(certificatePath, password, null, logger);
     }
 
     /// <summary>
@@ -44,7 +54,7 @@ public class LocalCertificateProvider : ICertificateProvider
     /// </summary>
     public static LocalCertificateProvider FromStore(string thumbprint, ILogger<LocalCertificateProvider>? logger = null)
     {
-        return new LocalCertificateProvider(null, thumbprint, logger);
+        return new LocalCertificateProvider(null, null, thumbprint, logger);
     }
 
     /// <summary>
@@ -80,26 +90,10 @@ public class LocalCertificateProvider : ICertificateProvider
     {
         try
         {
-#if NET9_0_OR_GREATER
-            // In .NET 9+, we must distinguish between standard certificates and PFX (PKCS#12)
-            var extension = Path.GetExtension(certificatePath).ToLowerInvariant();
-            if (extension is ".pfx" or ".p12")
-            {
-                // PKCS12 files usually have a password (empty string is common for tests)
-                var cert = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, null);
-                _logger.LogInformation("Certificado PKCS#12 cargado desde archivo: '{CertificatePath}'.", certificatePath);
-                return cert;
-            }
-
-            var baseCert = X509CertificateLoader.LoadCertificateFromFile(certificatePath);
-            _logger.LogInformation("Certificado estándar cargado desde archivo: '{CertificatePath}'.", certificatePath);
-            return baseCert;
-#else
-            var certificateBytes = File.ReadAllBytes(certificatePath);
-            var cert = new X509Certificate2(certificateBytes);
-            _logger.LogInformation("Certificado cargado desde archivo: '{CertificatePath}'.", certificatePath);
-            return cert;
-#endif
+            var certificate = CertificateLoader.Load(File.ReadAllBytes(certificatePath), _password);
+            _logger.LogInformation("Certificado cargado desde archivo: '{CertificatePath}' (clave privada: {HasPrivateKey}).",
+                certificatePath, certificate.HasPrivateKey);
+            return certificate;
         }
         catch (Exception ex)
         {
