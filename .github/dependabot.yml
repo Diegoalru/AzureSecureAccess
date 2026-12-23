@@ -1,0 +1,31 @@
+# Security updates arrive on their own as soon as they exist; this adds the regular ones, once a month.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # SqlClient and its companion packages must share the same version.
+      sqlclient:
+        patterns: ["Microsoft.Data.SqlClient*"]
+      azure:
+        patterns: ["Azure.*"]
+      tests:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "Moq", "coverlet.collector", "Testcontainers*"]
+      dotnet:
+        patterns: ["Microsoft.Extensions.*", "Microsoft.Bcl.*"]
+    ignore:
+      # Their major version follows .NET. Stay on the oldest .NET supported here.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
