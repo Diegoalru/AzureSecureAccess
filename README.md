@@ -351,7 +351,7 @@ They cover what SqlClient and the Azure SDK do not measure. With OpenTelemetry, 
 | `azure_secure_access.key_vault.duration` | Histogram, seconds | `kind`: `secret` or `certificate`; `operation`; `error.type` if it failed |
 | `azure_secure_access.sql.login_retries` | Counter | `result`: `success` or `failure` |
 
-`login_retries` counts the logins tried again because the password was rotated. No metric holds names of secrets, servers or users. The calls that unwrap the encryption keys are made by SqlClient and are not included.
+`key_vault.duration` includes retries and, the first time, signing in to Azure. `login_retries` counts the logins tried again because the password was rotated. No metric holds names of secrets, servers or users. The calls that unwrap the encryption keys are made by SqlClient and are not included.
 
 #### Logging
 
