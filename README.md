@@ -137,18 +137,37 @@ await connection.OpenAsync();
 
 > A new `SecureConnectionBuilder` starts with an empty cache. After rotating the secret, the old value may be used until the cache expires.
 
-### 5. Resilience and Error Handling
+### 5. Dependency Injection
+
+```csharp
+builder.Services.AddSingleton<ICredentialProvider>(_ => new ManagedIdentityCredentialProvider()); // Optional
+builder.Services.AddAzureSecureAccess(options =>
+{
+    options.KeyVaultName = "my-keyvault"; // or options.VaultUri
+    options.SecretCacheDuration = TimeSpan.FromMinutes(30);
+});
+
+public class MyService(ISecretReader secrets, ICertificateProvider certificates) { /* ... */ }
+```
+
+- `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
+- Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.
+- Without your own `ICredentialProvider`, `DefaultCredentialProvider` is used.
+
+### 6. Resilience and Error Handling
 
 The library includes built-in resilience using **Polly** to handle transient errors (network issues, throttling) and provides domain-specific exceptions for fatal errors.
 
-- **Automatic Retries**: Operations are retried automatically on 408 (Timeout), 429 (Too Many Requests), and 5xx (Server Errors).
+- **Automatic Retries**: Operations are retried up to 3 times on network failures, 408 (Timeout), 429 (Too Many Requests), and 5xx (Server Errors), honoring `Retry-After`.
+- **Your own `SecretClient`**: `new KeyVaultSecretProvider(client)` relies on the client's `Retry` options. If you also pass a Polly pipeline, set `Retry.MaxRetries = 0` on the client; otherwise both layers multiply.
+- **Cancellation**: Async operations accept a `CancellationToken`. Cancelling throws `OperationCanceledException`, never a wrapped exception.
 - **Specific Exceptions**:
     - `KeyVaultSecretNotFoundException`: When a secret does not exist (404).
     - `KeyVaultCertificateNotFoundException`: When a certificate does not exist (404).
     - `KeyVaultAccessDeniedException`: When permissions are missing (403).
     - `KeyVaultOperationException`: For other Azure-related failures.
 
-### 6. Observability and Diagnostics
+### 7. Observability and Diagnostics
 
 All providers in the library support `ILogger<T>` for structured logging. You can pass your own logger or a `ILoggerFactory` to the fluent builders.
 
@@ -215,6 +234,7 @@ AzureSecureAccess
 ├── Authentication/       ← How to authenticate with Azure
 ├── Secrets/             ← How to manage secrets
 ├── Certificates/        ← How to retrieve certificates
+├── DependencyInjection/ ← How to register everything in a host
 └── SqlServer/           ← How to connect to SQL Server with encryption
 ```
 
