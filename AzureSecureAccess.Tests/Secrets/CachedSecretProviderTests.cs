@@ -1,4 +1,5 @@
 using AzureSecureAccess.Secrets;
+using Moq;
 
 namespace AzureSecureAccess.Tests.Secrets;
 
@@ -96,6 +97,22 @@ public class CachedSecretProviderTests
 
         Assert.All(results, r => Assert.Equal("concurrent-value", r));
         Assert.Equal(1, inner.ValueCalls);
+    }
+
+    [Fact]
+    public async Task GetSecretValueAsync_SlowSecret_DoesNotBlockOthers()
+    {
+        var slow = new TaskCompletionSource<string>();
+        var inner = new Mock<ISecretReader>();
+        inner.Setup(r => r.GetSecretValueAsync("slow")).Returns(slow.Task);
+        inner.Setup(r => r.GetSecretValueAsync("fast")).ReturnsAsync("fast-value");
+        using var provider = new CachedSecretProvider(inner.Object);
+
+        var pending = provider.GetSecretValueAsync("slow");
+
+        Assert.Equal("fast-value", await provider.GetSecretValueAsync("fast").WaitAsync(TimeSpan.FromSeconds(10)));
+        slow.SetResult("slow-value");
+        Assert.Equal("slow-value", await pending);
     }
 
     private sealed class CountingSecretProvider(string value) : ISecretReader

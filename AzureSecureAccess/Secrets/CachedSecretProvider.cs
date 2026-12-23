@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,7 +15,10 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     private readonly TimeSpan _cacheDuration;
     private readonly ISecretReader _inner;
     private readonly ILogger<CachedSecretProvider> _logger;
-    private readonly SemaphoreSlim _semaphore = new(1, 1);
+
+    // One lock per secret, so a slow read only delays callers of that same secret. Never disposed: a read may still
+    // be in flight, and without a wait handle there is nothing to release.
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
 
     public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null)
         : this(inner, cacheDuration, NullLogger<CachedSecretProvider>.Instance)
@@ -27,6 +31,13 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         _ownsCache = true;
     }
 
+    /// <summary>
+    ///     Uses your own cache, which is not disposed with this instance.
+    /// </summary>
+    /// <remarks>
+    ///     Entries are identified by secret name only. Do not share one cache between different vaults: secrets with
+    ///     the same name would be mixed up.
+    /// </remarks>
     public CachedSecretProvider(ISecretReader inner, IMemoryCache cache, TimeSpan? cacheDuration, ILogger<CachedSecretProvider> logger)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -42,7 +53,6 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         {
             _cache.Dispose();
         }
-        _semaphore.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -68,7 +78,8 @@ public class CachedSecretProvider : ISecretReader, IDisposable
             return cachedValue!;
         }
 
-        await _semaphore.WaitAsync(cancellationToken);
+        var secretLock = _locks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
+        await secretLock.WaitAsync(cancellationToken);
         try
         {
             if (_cache.TryGetValue(cacheKey, out cachedValue))
@@ -95,7 +106,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         }
         finally
         {
-            _semaphore.Release();
+            secretLock.Release();
         }
     }
 }
