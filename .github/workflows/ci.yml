@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Finds what breaks without changes here, e.g. a new SDK. GitHub pauses it after 60 days without commits.
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,6 +46,8 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+      - name: Check that this version is ready to release
+        run: ./scripts/check-release.sh
       - name: Pack, checking that nothing public breaks
         run: dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c Release --output artifacts
 

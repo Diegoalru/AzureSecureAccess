@@ -1,0 +1,25 @@
+name: Bug
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove passwords, connection strings and tokens before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the smallest code that shows it, and the full exception if there is one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AzureSecureAccess and .NET versions
+      placeholder: 2.2.0 on .NET 10
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: SQL Server or Azure SQL, and operating system
