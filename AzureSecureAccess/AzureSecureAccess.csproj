@@ -20,7 +20,7 @@
         <PackageReleaseNotes>https://github.com/Diegoalru/AzureSecureAccess/blob/master/CHANGELOG.md</PackageReleaseNotes>
         <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
         <EnablePackageValidation>true</EnablePackageValidation>
-        <PackageValidationBaselineVersion>2.1.0</PackageValidationBaselineVersion>
+        <PackageValidationBaselineVersion>2.2.0</PackageValidationBaselineVersion>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
 
