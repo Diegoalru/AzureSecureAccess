@@ -25,6 +25,16 @@ stages:
             inputs:
               packageType: sdk
               version: 10.0.x
+          - task: UseDotNet@2
+            displayName: Use .NET runtime 8
+            inputs:
+              packageType: runtime
+              version: 8.0.x
+          - task: UseDotNet@2
+            displayName: Use .NET runtime 9
+            inputs:
+              packageType: runtime
+              version: 9.0.x
           - task: NuGetAuthenticate@1
             displayName: Authenticate to Azure Artifacts
           - script: |
@@ -34,8 +44,8 @@ stages:
                 --password $(VSS_NUGET_ACCESSTOKEN) \
                 --store-password-in-clear-text || true
             displayName: Add Azure Artifacts feed (CI only)
-          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) -f net10.0 --filter "Category!=SqlServerIntegration"
-            displayName: dotnet test net10.0
+          - script: dotnet test AzureSecureAccess.sln -c $(buildConfiguration) --filter "Category!=SqlServerIntegration"
+            displayName: dotnet test (net8.0, net9.0, net10.0)
 
   - stage: IntegrationTests
     displayName: Integration Tests
