@@ -24,6 +24,9 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     // be in flight, and without a wait handle there is nothing to release.
     private readonly ConcurrentDictionary<CacheKey, SemaphoreSlim> _locks = new();
 
+    /// <summary>
+    ///     Uses its own cache. Values are kept for 45 minutes unless another duration is given.
+    /// </summary>
     public CachedSecretProvider(ISecretReader inner, TimeSpan? cacheDuration = null, ILogger<CachedSecretProvider>? logger = null)
         : this(inner, new MemoryCache(new MemoryCacheOptions()), cacheDuration, logger)
     {
@@ -49,6 +52,9 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         _ownsCache = false;
     }
 
+    /// <summary>
+    ///     Releases the cache, unless you provided it.
+    /// </summary>
     public void Dispose()
     {
         if (_ownsCache)
@@ -63,9 +69,11 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     /// </summary>
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <inheritdoc />
     public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         => GetOrFetchAsync(secretName, null, null, cancellationToken);
 
+    /// <inheritdoc />
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         => GetOrFetchAsync(secretName, secretVersion, null, cancellationToken);
 

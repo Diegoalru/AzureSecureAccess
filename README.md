@@ -200,6 +200,18 @@ Notes:
 - If you set both sources, the direct connection string wins and a warning is logged.
 - Microsoft Entra ID works without installing another package. With `Server=...;Database=...;Authentication=Active Directory Default;` the connection string holds no password.
 
+#### Preparing the database
+
+The database needs its encryption keys before the first encrypted column. This returns the SQL that creates them from a Key Vault key:
+
+```csharp
+string sql = AlwaysEncryptedKeys.CreateScript(
+    new DefaultCredentialProvider().GetCredential(),
+    new Uri("https://my-keyvault.vault.azure.net/keys/always-encrypted/<version>"));
+```
+
+[The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) covers the whole path: the key, the permissions, the table and the first query.
+
 #### Entity Framework Core
 
 Give the context an open connection. Encrypted columns work as any other; filter only by those with deterministic encryption:
@@ -267,7 +279,7 @@ public class PeopleRepository([FromKeyedServices("people")] ISecureSqlConnection
 
 - `AddSecureSqlConnection` turns on Always Encrypted. Set `EnableAlwaysEncrypted = false` to let the connection string decide.
 - **Password rotation**: if SQL Server rejects a cached login, `OpenAsync` reads the secret again and, if it changed, tries once more. It reads it at most every 30 seconds. The builder's `OpenAsync` does the same. `CreateAsync` returns a closed connection, so it cannot do this.
-- `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, always with the registered `ICredentialProvider`.
+- `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, or from its own with `options.KeyVaultName` or `options.VaultUri`. Both use the registered `ICredentialProvider`.
 - `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
 - Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.
 - Without your own `ICredentialProvider`, `DefaultCredentialProvider` is used.
@@ -342,6 +354,7 @@ var connection = await new SecureConnectionBuilder()
 |---------------------------|-----------------------------------------------------------------------------|
 | `SecureConnectionBuilder` | Fluent API to build SQL connections with encryption + Key Vault integration |
 | `ISecureSqlConnectionFactory` | Creates or opens connections configured with `AddSecureSqlConnection` |
+| `AlwaysEncryptedKeys`     | Creates the SQL that prepares a database for Always Encrypted              |
 | `AlwaysEncryptedProvider` | Registers Key Vault for connections created by other code |
 
 ---
@@ -432,13 +445,20 @@ RUN_INTEGRATION_TESTS=true dotnet test -f net10.0 --filter-trait "Category=SqlSe
 
 ### Releasing
 
-GitHub Actions runs the unit tests, and those that only need SQL Server, on every push and pull request to `master`. To publish a version to NuGet.org, update
-`Version` and `AssemblyVersion` in the project file, merge to `master`, and push a tag with the same number:
+1. Set `Version` in the project file and describe the changes in `CHANGELOG.md`, under a heading with that number.
+2. Set `PackageValidationBaselineVersion` to the last published version. GitHub warns when it is behind.
+3. Merge to `master`, wait for the checks, and push a tag with the same number:
 
 ```bash
-git tag 2.1.0
-git push origin 2.1.0
+git tag 2.2.0
+git push origin 2.2.0
 ```
+
+GitHub Actions publishes the package to NuGet.org and creates the release with those notes.
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/Diegoalru/AzureSecureAccess/blob/master/CONTRIBUTING.md).
 
 ## License
 

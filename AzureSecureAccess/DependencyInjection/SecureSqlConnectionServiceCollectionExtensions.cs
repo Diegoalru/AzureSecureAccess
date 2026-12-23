@@ -13,13 +13,16 @@ using Microsoft.Extensions.Options;
 // Conventional namespace, so the methods show up without an extra using.
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>
+///     Registers SQL Server connections with Always Encrypted.
+/// </summary>
 public static class SecureSqlConnectionServiceCollectionExtensions
 {
     /// <summary>
     ///     Registers an <see cref="ISecureSqlConnectionFactory" /> as a singleton.
     /// </summary>
     /// <remarks>
-    ///     Call <c>AddAzureSecureAccess</c> too when the connection string is stored in Key Vault.
+    ///     When the connection string is stored in Key Vault, set its vault here or with <c>AddAzureSecureAccess</c>.
     /// </remarks>
     public static IServiceCollection AddSecureSqlConnection(
         this IServiceCollection services, Action<SecureSqlConnectionOptions> configure)
@@ -51,10 +54,17 @@ public static class SecureSqlConnectionServiceCollectionExtensions
             .Configure(configure)
             .Validate(o => string.IsNullOrWhiteSpace(o.ConnectionString) != string.IsNullOrWhiteSpace(o.ConnectionStringSecretName),
                 "Set either ConnectionString or ConnectionStringSecretName, not both.")
+            .Validate(o => string.IsNullOrWhiteSpace(o.KeyVaultName) || o.VaultUri is null,
+                "Set either KeyVaultName or VaultUri, not both.")
+            .Validate(o => o.VaultUri is null || (o.VaultUri.IsAbsoluteUri && o.VaultUri.Scheme == Uri.UriSchemeHttps),
+                "VaultUri must be an absolute https address.")
+            .Validate(o => o.ResolveVaultUri() is null || !string.IsNullOrWhiteSpace(o.ConnectionStringSecretName),
+                "KeyVaultName and VaultUri need ConnectionStringSecretName.")
             .ValidateOnStart();
 
         services.TryAddSingleton<ICredentialProvider, DefaultCredentialProvider>();
         services.TryAddSingleton<SharedCredential>();
+        services.TryAddSingleton(sp => new VaultSecretReaders(vaultUri => CreateSecretReader(sp, vaultUri)));
         // Replaceable in tests.
         services.TryAddSingleton<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>(
             _ => credential => new SqlColumnEncryptionAzureKeyVaultProvider(credential));
@@ -63,14 +73,27 @@ public static class SecureSqlConnectionServiceCollectionExtensions
     private static ISecureSqlConnectionFactory CreateFactory(IServiceProvider services, string name)
     {
         var options = services.GetRequiredService<IOptionsMonitor<SecureSqlConnectionOptions>>().Get(name);
-        var secretReader = services.GetService<ISecretReader>();
+        var secretReader = options.ResolveVaultUri() is { } vaultUri
+            ? services.GetRequiredService<VaultSecretReaders>().Get(vaultUri)
+            : services.GetService<ISecretReader>();
         if (secretReader is null && !string.IsNullOrWhiteSpace(options.ConnectionStringSecretName))
             throw new InvalidOperationException(
-                "ConnectionStringSecretName needs a Key Vault. Call AddAzureSecureAccess to set it.");
+                "ConnectionStringSecretName needs a Key Vault. Set KeyVaultName or call AddAzureSecureAccess.");
 
         var credential = options.AlwaysEncryptedCredential?.GetCredential() ?? services.GetRequiredService<SharedCredential>().Value;
         var createProvider = services.GetRequiredService<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>();
         return new SecureSqlConnectionFactory(options, secretReader, new EncryptedConnectionFactory(createProvider(credential)),
             services.GetService<ILogger<SecureSqlConnectionFactory>>() ?? NullLogger<SecureSqlConnectionFactory>.Instance);
+    }
+
+    private static ISecretReader CreateSecretReader(IServiceProvider services, Uri vaultUri)
+    {
+        // Defaults when AddAzureSecureAccess was not called.
+        var options = services.GetRequiredService<IOptions<AzureSecureAccessOptions>>().Value;
+        var provider = new KeyVaultSecretProvider(vaultUri, services.GetRequiredService<SharedCredential>().Value,
+            services.GetService<ILogger<KeyVaultSecretProvider>>());
+        return options.EnableSecretCaching
+            ? new CachedSecretProvider(provider, options.SecretCacheDuration, services.GetService<ILogger<CachedSecretProvider>>())
+            : provider;
     }
 }

@@ -17,24 +17,23 @@
         <RepositoryType>git</RepositoryType>
 
         <!-- Nuget -->
-        <PackageReleaseNotes>https://github.com/Diegoalru/AzureSecureAccess/releases</PackageReleaseNotes>
+        <PackageReleaseNotes>https://github.com/Diegoalru/AzureSecureAccess/blob/master/CHANGELOG.md</PackageReleaseNotes>
         <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
         <EnablePackageValidation>true</EnablePackageValidation>
         <PackageValidationBaselineVersion>2.1.0</PackageValidationBaselineVersion>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
 
-        <!-- Ships IntelliSense docs. CS1591: self-explanatory members have none. -->
+        <!-- Ships IntelliSense docs. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <NoWarn>$(NoWarn);CS1591</NoWarn>
-        <!-- CA2007: every await needs ConfigureAwait(false), or blocking calls from desktop apps deadlock. -->
-        <WarningsAsErrors>$(WarningsAsErrors);CA2007</WarningsAsErrors>
+        <!-- CA2007: every await needs ConfigureAwait(false), or blocking calls from desktop apps deadlock.
+             CS1591: every public member needs documentation. -->
+        <WarningsAsErrors>$(WarningsAsErrors);CA2007;CS1591</WarningsAsErrors>
         <!-- Symbols travel inside the assembly, linked to the sources on GitHub. -->
         <DebugType>embedded</DebugType>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
-        <AssemblyVersion>2.1.0</AssemblyVersion>
-        <Version>2.1.0</Version>
+        <Version>2.2.0</Version>
     </PropertyGroup>
 
     <ItemGroup>

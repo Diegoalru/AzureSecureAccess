@@ -15,6 +15,7 @@ public class ManagedIdentityCredentialProvider(
 {
     private readonly ILogger<ManagedIdentityCredentialProvider> _logger = logger ?? NullLogger<ManagedIdentityCredentialProvider>.Instance;
 
+    /// <inheritdoc />
     public TokenCredential GetCredential()
     {
         var id = identityId ?? ManagedIdentityId.SystemAssigned;

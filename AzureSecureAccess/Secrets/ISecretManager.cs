@@ -5,6 +5,9 @@ namespace AzureSecureAccess.Secrets;
 /// </summary>
 public interface ISecretManager : ISecretReader
 {
+    /// <summary>
+    ///     Creates a secret, or adds a new version when it already exists.
+    /// </summary>
     Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -12,5 +15,8 @@ public interface ISecretManager : ISecretReader
     /// </summary>
     Task DeleteSecretAsync(string secretName, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     Removes a deleted secret for good. It cannot be recovered.
+    /// </summary>
     Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken = default);
 }

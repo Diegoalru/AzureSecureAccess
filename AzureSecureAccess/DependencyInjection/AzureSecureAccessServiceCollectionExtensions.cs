@@ -10,6 +10,9 @@ using Microsoft.Extensions.Options;
 // Conventional namespace, so the method shows up without an extra using.
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>
+///     Registers Key Vault secrets and certificates.
+/// </summary>
 public static class AzureSecureAccessServiceCollectionExtensions
 {
     /// <summary>

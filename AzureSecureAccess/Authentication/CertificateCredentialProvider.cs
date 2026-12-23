@@ -6,6 +6,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AzureSecureAccess.Authentication;
 
+/// <summary>
+///     Signs in as an app registration with a certificate, which needs its private key.
+/// </summary>
 public class CertificateCredentialProvider(
     string tenantId, 
     string clientId, 
@@ -15,6 +18,7 @@ public class CertificateCredentialProvider(
 {
     private readonly ILogger<CertificateCredentialProvider> _logger = logger ?? NullLogger<CertificateCredentialProvider>.Instance;
 
+    /// <inheritdoc />
     public TokenCredential GetCredential()
     {
         _logger.LogInformation("Authenticating with a certificate (ClientId: {ClientId}, TenantId: {TenantId}, Thumbprint: {Thumbprint}).", 

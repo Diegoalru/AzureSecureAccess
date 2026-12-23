@@ -12,7 +12,7 @@ internal sealed class SecureSqlConnectionFactory(
     ILogger<SecureSqlConnectionFactory> logger) : ISecureSqlConnectionFactory
 {
     // Null when the connection string was set directly.
-    private readonly KeyVaultConnectionSource? _keyVault = options.ConnectionString is null
+    private readonly KeyVaultConnectionSource? _keyVault = string.IsNullOrWhiteSpace(options.ConnectionString)
         ? new KeyVaultConnectionSource(
             secretReader!, options.ConnectionStringSecretName!, connections, options.EnableAlwaysEncrypted, logger)
         : null;

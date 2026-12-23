@@ -9,9 +9,20 @@ namespace AzureSecureAccess.DependencyInjection;
 public class SecureSqlConnectionOptions
 {
     /// <summary>
-    ///     Name of the secret that holds the connection string, in the vault set with <c>AddAzureSecureAccess</c>.
+    ///     Name of the secret that holds the connection string. It is read from the vault set with
+    ///     <c>AddAzureSecureAccess</c>, unless <see cref="KeyVaultName" /> or <see cref="VaultUri" /> is set.
     /// </summary>
     public string? ConnectionStringSecretName { get; set; }
+
+    /// <summary>
+    ///     Name of the vault that holds <see cref="ConnectionStringSecretName" />, in the public Azure cloud.
+    /// </summary>
+    public string? KeyVaultName { get; set; }
+
+    /// <summary>
+    ///     Full address of the vault that holds <see cref="ConnectionStringSecretName" />, e.g. for sovereign clouds.
+    /// </summary>
+    public Uri? VaultUri { get; set; }
 
     /// <summary>
     ///     The connection string itself, for when it holds no secret.
@@ -28,4 +39,7 @@ public class SecureSqlConnectionOptions
     ///     container. The connection string is always read with the latter.
     /// </summary>
     public ICredentialProvider? AlwaysEncryptedCredential { get; set; }
+
+    internal Uri? ResolveVaultUri()
+        => VaultUri ?? (string.IsNullOrWhiteSpace(KeyVaultName) ? null : new Uri($"https://{KeyVaultName}.vault.azure.net/"));
 }

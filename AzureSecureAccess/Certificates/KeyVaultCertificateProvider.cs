@@ -23,6 +23,9 @@ public class KeyVaultCertificateProvider : ICertificateProvider
     private readonly ResiliencePipeline _resiliencePipeline;
     private readonly ILogger<KeyVaultCertificateProvider> _logger;
 
+    /// <summary>
+    ///     Uses a vault of the public Azure cloud, by name.
+    /// </summary>
     public KeyVaultCertificateProvider(string keyVaultName, TokenCredential credential,
         ILogger<KeyVaultCertificateProvider>? logger = null)
         : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, logger)

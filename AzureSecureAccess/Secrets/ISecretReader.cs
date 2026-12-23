@@ -5,6 +5,12 @@ namespace AzureSecureAccess.Secrets;
 /// </summary>
 public interface ISecretReader
 {
+    /// <summary>
+    ///     Gets the latest version of a secret.
+    /// </summary>
     Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default);
+    /// <summary>
+    ///     Gets one specific version of a secret.
+    /// </summary>
     Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default);
 }

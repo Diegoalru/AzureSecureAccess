@@ -25,6 +25,9 @@ public class LocalCertificateProvider : ICertificateProvider
         _logger = logger ?? NullLogger<LocalCertificateProvider>.Instance;
     }
 
+    /// <summary>
+    ///     Same as <see cref="GetCertificate" />. The identifier is ignored: the source was set when creating the provider.
+    /// </summary>
     public Task<X509Certificate2> GetCertificateAsync(string identifier, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -10,6 +10,9 @@ using Polly;
 
 namespace AzureSecureAccess.Secrets;
 
+/// <summary>
+///     Reads and writes Azure Key Vault secrets. Values are never logged.
+/// </summary>
 public class KeyVaultSecretProvider : ISecretManager
 {
     private readonly SecretClient _secretClient;
@@ -31,6 +34,9 @@ public class KeyVaultSecretProvider : ISecretManager
         _logger = logger ?? NullLogger<KeyVaultSecretProvider>.Instance;
     }
 
+    /// <summary>
+    ///     Uses a vault of the public Azure cloud, by name.
+    /// </summary>
     public KeyVaultSecretProvider(string keyVaultName, TokenCredential credential, ILogger<KeyVaultSecretProvider>? logger = null)
         : this(new Uri($"https://{keyVaultName}.vault.azure.net/"), credential, logger)
     {
@@ -50,6 +56,7 @@ public class KeyVaultSecretProvider : ISecretManager
 
     #region Secret Operations
 
+    /// <inheritdoc />
     public Task<string> GetSecretValueAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, null, async ct =>
         {
@@ -57,6 +64,7 @@ public class KeyVaultSecretProvider : ISecretManager
             return secret.Value.Value;
         }, cancellationToken);
 
+    /// <inheritdoc />
     public Task<string> GetSecretVersionValueAsync(string secretName, string secretVersion, CancellationToken cancellationToken = default)
         => ExecuteAsync("read", secretName, secretVersion, async ct =>
         {
@@ -64,6 +72,7 @@ public class KeyVaultSecretProvider : ISecretManager
             return secret.Value.Value;
         }, cancellationToken);
 
+    /// <inheritdoc />
     public Task SetSecretValueAsync(string secretName, string secretValue, CancellationToken cancellationToken = default)
         => ExecuteAsync("set", secretName, null, async ct =>
         {
@@ -81,6 +90,7 @@ public class KeyVaultSecretProvider : ISecretManager
             return true;
         }, cancellationToken, LogLevel.Warning);
 
+    /// <inheritdoc />
     public Task PurgeSecretAsync(string secretName, CancellationToken cancellationToken = default)
         => ExecuteAsync("purge", secretName, null, async ct =>
         {

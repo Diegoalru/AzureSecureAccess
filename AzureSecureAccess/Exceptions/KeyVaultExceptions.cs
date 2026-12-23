@@ -22,6 +22,9 @@ public class KeyVaultException(string message, Exception? innerException = null)
 public class KeyVaultSecretNotFoundException(string secretName, RequestFailedException innerException)
     : KeyVaultException($"Secret '{secretName}' was not found in Key Vault.", innerException)
 {
+    /// <summary>
+    ///     Name of the missing secret.
+    /// </summary>
     public string SecretName { get; } = secretName;
 }
 
@@ -31,6 +34,9 @@ public class KeyVaultSecretNotFoundException(string secretName, RequestFailedExc
 public class KeyVaultCertificateNotFoundException(string certificateName, RequestFailedException innerException)
     : KeyVaultException($"Certificate '{certificateName}' was not found in Key Vault.", innerException)
 {
+    /// <summary>
+    ///     Name of the missing certificate.
+    /// </summary>
     public string CertificateName { get; } = certificateName;
 }
 

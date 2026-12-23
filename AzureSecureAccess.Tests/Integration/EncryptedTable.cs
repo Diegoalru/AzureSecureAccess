@@ -1,5 +1,5 @@
 using System.Data;
-using System.Security.Cryptography;
+using AzureSecureAccess.SqlServer;
 using Microsoft.Data.SqlClient;
 
 namespace AzureSecureAccess.Tests.Integration;
@@ -13,15 +13,7 @@ internal static class EncryptedTable
 
     public static async Task CreateAsync(SqlConnection connection, SqlColumnEncryptionKeyStoreProvider provider, string keyPath)
     {
-        var wrappedKey = Convert.ToHexString(
-            provider.EncryptColumnEncryptionKey(keyPath, "RSA_OAEP", RandomNumberGenerator.GetBytes(32)));
-        await ExecuteAsync(connection, $"""
-            CREATE COLUMN MASTER KEY CMK WITH (KEY_STORE_PROVIDER_NAME = 'AZURE_KEY_VAULT', KEY_PATH = '{keyPath}');
-            """);
-        await ExecuteAsync(connection, $"""
-            CREATE COLUMN ENCRYPTION KEY CEK
-            WITH VALUES (COLUMN_MASTER_KEY = CMK, ALGORITHM = 'RSA_OAEP', ENCRYPTED_VALUE = 0x{wrappedKey});
-            """);
+        await ExecuteAsync(connection, AlwaysEncryptedKeys.CreateScript(provider, new Uri(keyPath), "CMK", "CEK"));
         await ExecuteAsync(connection, """
             CREATE TABLE dbo.Demo (
                 Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,

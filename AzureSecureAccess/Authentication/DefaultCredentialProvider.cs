@@ -13,6 +13,7 @@ public class DefaultCredentialProvider(ILogger<DefaultCredentialProvider>? logge
 {
     private readonly ILogger<DefaultCredentialProvider> _logger = logger ?? NullLogger<DefaultCredentialProvider>.Instance;
 
+    /// <inheritdoc />
     public TokenCredential GetCredential()
     {
         _logger.LogInformation("Authenticating with DefaultAzureCredential.");
