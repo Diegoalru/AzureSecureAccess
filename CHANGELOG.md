@@ -2,6 +2,13 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.7.2
+
+Compatible with 2.7.1: no code changes are needed to upgrade.
+
+### Fixed
+- `CachedSecretProvider` could not read any secret with your own `IMemoryCache` when it had a `SizeLimit`. Now each value counts as 1.
+
 ## 2.7.1
 
 No code changes.

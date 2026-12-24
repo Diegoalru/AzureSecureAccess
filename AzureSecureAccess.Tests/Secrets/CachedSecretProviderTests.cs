@@ -160,6 +160,21 @@ public class CachedSecretProviderTests
         Assert.Equal("two", await otherReader.GetSecretValueAsync("name"));
     }
 
+    [Fact]
+    public async Task SharedCache_WithSizeLimit_CountsEachValueAsOne()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1 });
+        var inner = new CountingSecretProvider("value");
+        using var provider = WithSharedCache(inner, cache);
+
+        await provider.GetSecretValueAsync("a");
+        await provider.GetSecretValueAsync("a");
+        Assert.Equal(1, inner.ValueCalls);
+
+        // It does not fit, but it is still read.
+        Assert.Equal("value", await provider.GetSecretValueAsync("b"));
+    }
+
     private static CachedSecretProvider WithSharedCache(ISecretReader reader, IMemoryCache cache)
         => new(reader, cache, null, NullLogger<CachedSecretProvider>.Instance);
 

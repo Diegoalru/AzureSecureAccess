@@ -81,7 +81,7 @@ options.SecretCacheOutageDuration = TimeSpan.FromHours(4); // In the builder: Wi
 - It covers secrets, such as the connection string. Encryption keys have their own cache, in SqlClient's Key Vault provider, which this does not extend.
 - It needs a value read before the outage: an application that starts during one has nothing to use.
 
-You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault.
+You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault. If it has a `SizeLimit`, each value counts as 1.
 
 ### Classes
 

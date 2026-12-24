@@ -12,11 +12,19 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
         <PackageReference Include="Moq" Version="4.21.0" />
         <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
         <PackageReference Include="xunit.v3" Version="4.0.4" />
+    </ItemGroup>
+
+    <!-- Each framework runs with its own version of Entity Framework Core, to test every supported one. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     </ItemGroup>
 
     <ItemGroup>

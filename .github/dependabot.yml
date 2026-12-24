@@ -21,6 +21,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Bcl.*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore.*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

@@ -44,7 +44,7 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     /// <remarks>
     ///     Several instances can share one cache. Those reading the same Key Vault share its entries, whatever their
     ///     credentials; different vaults never mix. Any other <see cref="ISecretReader" /> only shares entries with
-    ///     instances that wrap the same object.
+    ///     instances that wrap the same object. If the cache has a <c>SizeLimit</c>, each value counts as 1.
     /// </remarks>
     public CachedSecretProvider(ISecretReader inner, IMemoryCache cache, TimeSpan? cacheDuration = null,
         ILogger<CachedSecretProvider>? logger = null)
@@ -175,7 +175,9 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                 throw;
             }
 
-            _cache.Set(cacheKey, new CacheEntry(value, Clock.GetTimestamp(), Clock.GetUtcNow(), _cacheDuration), GetRetention());
+            // A cache with SizeLimit rejects entries without a size.
+            _cache.Set(cacheKey, new CacheEntry(value, Clock.GetTimestamp(), Clock.GetUtcNow(), _cacheDuration),
+                new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = GetRetention(), Size = 1 });
             _logger.LogDebug("Cached secret '{SecretName}' (version: {SecretVersion}) for {Duration}.",
                 secretName, versionLabel, _cacheDuration);
 
