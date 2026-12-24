@@ -49,9 +49,7 @@ jobs:
       - name: Check that this version is ready to release
         run: ./scripts/check-release.sh
       - name: Pack, checking that nothing public breaks
-        run: |
-          dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c Release --output artifacts
-          dotnet pack AzureSecureAccess.EntityFrameworkCore/AzureSecureAccess.EntityFrameworkCore.csproj -c Release --output artifacts
+        run: ./scripts/pack.sh
 
   sql-server:
     # The tests that also need Azure are skipped.

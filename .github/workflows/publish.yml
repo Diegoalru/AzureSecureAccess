@@ -42,9 +42,7 @@ jobs:
       - name: Unit tests on every target framework
         run: dotnet test --solution AzureSecureAccess.sln -c Release --filter-not-trait "Category=SqlServerIntegration"
       - name: Pack
-        run: |
-          dotnet pack AzureSecureAccess/AzureSecureAccess.csproj -c Release --output artifacts
-          dotnet pack AzureSecureAccess.EntityFrameworkCore/AzureSecureAccess.EntityFrameworkCore.csproj -c Release --output artifacts
+        run: ./scripts/pack.sh
       - name: Get a short-lived NuGet.org key
         id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0

@@ -2,7 +2,7 @@
 
     <!-- Shared by the published packages, which always have the same version. -->
     <PropertyGroup>
-        <Version>2.7.0</Version>
+        <Version>2.7.1</Version>
 
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -18,7 +18,7 @@
         <PackageIcon>icon.png</PackageIcon>
 
         <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
-        <EnablePackageValidation>true</EnablePackageValidation>
+        <EnablePackageValidation Condition="'$(GenerateSBOM)' != 'true'">true</EnablePackageValidation>
         <PackageValidationBaselineVersion>2.7.0</PackageValidationBaselineVersion>
 
         <!-- Ships IntelliSense docs. -->
@@ -29,7 +29,14 @@
         <!-- Symbols travel inside the assembly, linked to the sources on GitHub. -->
         <DebugType>embedded</DebugType>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+        <!-- With GenerateSBOM, the package lists its components, so scanners find vulnerable ones. See scripts/pack.sh. -->
+        <SbomGenerationNamespaceBaseUri>https://github.com/Diegoalru/AzureSecureAccess</SbomGenerationNamespaceBaseUri>
     </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Microsoft's official tool. Only used to pack: applications do not receive it. -->
+        <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="all" />
+    </ItemGroup>
 
     <ItemGroup>
         <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Link="icon.png" />

@@ -2,6 +2,16 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.7.1
+
+No code changes.
+
+### Added
+- The packages include a list of their components (SBOM, in SPDX format), created with Microsoft's official tool. Security scanners use it to find components with vulnerabilities.
+
+### Changed
+- The README is shorter. The details moved to [guides](https://github.com/Diegoalru/AzureSecureAccess#-guides), one per topic.
+
 ## 2.7.0
 
 Compatible with 2.6.0: no code changes are needed to upgrade.

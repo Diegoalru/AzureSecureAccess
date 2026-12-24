@@ -84,11 +84,12 @@ Each namespace answers a specific question:
 
 1. Set `Version` in `Package.props` and describe the changes in `CHANGELOG.md`, under a heading with that number.
 2. In the same file, set `PackageValidationBaselineVersion` to the last published version. GitHub warns when it is behind.
-3. Merge to `master`, wait for the checks, and push a tag with the same number:
+3. To see the packages before, run `./scripts/pack.sh`: it leaves them in `artifacts`.
+4. Merge to `master`, wait for the checks, and push a tag with the same number:
 
 ```bash
 git tag 2.2.0
 git push origin 2.2.0
 ```
 
-GitHub Actions publishes the package to NuGet.org and creates the release with those notes.
+GitHub Actions publishes both packages to NuGet.org and creates the release with those notes.
