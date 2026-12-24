@@ -60,6 +60,10 @@ public static class SecureSqlConnectionServiceCollectionExtensions
                 "VaultUri must be an absolute https address.")
             .Validate(o => o.ResolveVaultUri() is null || !string.IsNullOrWhiteSpace(o.ConnectionStringSecretName),
                 "KeyVaultName and VaultUri need ConnectionStringSecretName.")
+            .Validate(o => o.TrustedKeyVaults.All(TrustedKeyStoreProvider.IsValidVault),
+                "TrustedKeyVaults must hold names of vaults or https addresses.")
+            .Validate(o => o.EncryptedColumns.All(ColumnKeys.IsValidColumn),
+                "EncryptedColumns must hold names like 'Table.Column' or 'schema.Table.Column'.")
             .ValidateOnStart();
 
         services.TryAddSingleton<ICredentialProvider, DefaultCredentialProvider>();
@@ -82,7 +86,8 @@ public static class SecureSqlConnectionServiceCollectionExtensions
 
         var credential = options.AlwaysEncryptedCredential?.GetCredential() ?? services.GetRequiredService<SharedCredential>().Value;
         var createProvider = services.GetRequiredService<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>();
-        return new SecureSqlConnectionFactory(options, secretReader, () => createProvider(credential),
+        return new SecureSqlConnectionFactory(options, secretReader,
+            () => TrustedKeyStoreProvider.Wrap(createProvider(credential), options.TrustedKeyVaults),
             services.GetService<ILogger<SecureSqlConnectionFactory>>() ?? NullLogger<SecureSqlConnectionFactory>.Instance);
     }
 

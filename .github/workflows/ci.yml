@@ -55,6 +55,10 @@ jobs:
 
   sql-server:
     # The tests that also need Azure are skipped.
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net10.0, net11.0]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -67,7 +71,7 @@ jobs:
             10.0.x
             11.0.x
       - name: Tests against SQL Server in Docker
-        run: dotnet test --solution AzureSecureAccess.sln -c Release -f net10.0 --filter-trait "Category=SqlServerIntegration"
+        run: dotnet test --solution AzureSecureAccess.sln -c Release -f ${{ matrix.framework }} --filter-trait "Category=SqlServerIntegration"
       - name: The demo still works
         working-directory: samples/AlwaysEncryptedDemo
         run: |

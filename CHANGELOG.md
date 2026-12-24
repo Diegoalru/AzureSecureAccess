@@ -2,6 +2,16 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.5.0
+
+Compatible with 2.4.0: no code changes are needed to upgrade.
+
+### Added
+- `TrustedKeyVaults`, or `WithTrustedKeyVaults` in the builder: only uses master keys of your vaults, even if a compromised SQL Server names another one.
+- `RequireEncryption`, in the Entity Framework Core package: the values of a property never reach SQL Server without encryption, whatever the server says about the column.
+- `EncryptedColumns`, or `WithEncryptedColumns`: `DiagnoseAsync` fails if the database stores one of those columns without encryption.
+- `DiagnoseAsync` warns about connection settings that are not safe, such as `TrustServerCertificate=True`. Warnings do not change `Succeeded`.
+
 ## 2.4.0
 
 Compatible with 2.3.0: no code changes are needed to upgrade.

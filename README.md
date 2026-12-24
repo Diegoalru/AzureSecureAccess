@@ -230,6 +230,26 @@ FAILED  See the definitions of the encryption keys: The user has no permission. 
 
 The report holds no secrets, but it names servers, users and keys: write it to your logs, not to your users.
 
+Lines that start with `WARNING` work but are not safe outside your computer, e.g. `TrustServerCertificate=True`. They do not change `Succeeded`.
+
+#### Not trusting the server
+
+SQL Server tells the application which columns are encrypted and where their master key is. If someone takes control of it, it could lie. These settings protect you:
+
+```csharp
+builder.Services.AddSecureSqlConnection(options =>
+{
+    options.ConnectionStringSecretName = "SqlConnectionString";
+    options.TrustedKeyVaults.Add("my-keyvault");         // Never uses master keys of other vaults
+    options.EncryptedColumns.Add("Patients.Diagnosis");  // DiagnoseAsync fails if it is not encrypted
+});
+```
+
+- In the builder, they are `WithTrustedKeyVaults(...)` and `WithEncryptedColumns(...)`.
+- `TrustedKeyVaults` takes names, or https addresses for other clouds. Without it, any vault is accepted. It does not apply to `AlwaysEncryptedProvider`, which serves connections of other code.
+- `EncryptedColumns` finds mistakes, e.g. a migration that forgot to encrypt. It asks the server, so it does not stop one that lies.
+- To refuse sending a value without encryption, set `ForceColumnEncryption = true` in its `SqlParameter`. With Entity Framework Core, use [`RequireEncryption()`](https://github.com/Diegoalru/AzureSecureAccess/blob/master/AzureSecureAccess.EntityFrameworkCore/README.md#never-sending-them-without-encryption).
+
 #### Rotating the master key
 
 `AlwaysEncryptedKeys.CreateRotationScriptAsync` replaces the Key Vault key without encrypting the data again or stopping the application. [The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md#rotating-the-master-key) shows the steps.

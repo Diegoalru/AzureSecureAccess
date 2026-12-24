@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 
@@ -23,7 +24,7 @@ internal sealed record ColumnKeyValue(
 /// <summary>
 ///     Reads the encryption keys that a database knows.
 /// </summary>
-internal static class ColumnKeys
+internal static partial class ColumnKeys
 {
     internal static async Task<List<ColumnKeyValue>> ReadAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
@@ -44,6 +45,35 @@ internal static class ColumnKeys
                 reader.GetString(4), (byte[])reader.GetValue(5)));
         return values;
     }
+
+    /// <summary>
+    ///     Whether it is a name like <c>Table.Column</c> or <c>schema.Table.Column</c>. Any part can be in brackets.
+    /// </summary>
+    internal static bool IsValidColumn(string? column) => column is not null && ColumnName().IsMatch(column);
+
+    /// <summary>
+    ///     Returns null when the column is encrypted.
+    /// </summary>
+    internal static async Task<string?> FindProblemAsync(SqlConnection connection, string column, CancellationToken cancellationToken)
+    {
+        // The parameter is a name, so it does not need the extra round trip that looks for encrypted ones.
+        var command = new SqlCommand("""
+            SELECT encryption_type FROM sys.columns
+            WHERE object_id = OBJECT_ID(CONCAT(QUOTENAME(PARSENAME(@column, 3)) + '.', QUOTENAME(PARSENAME(@column, 2))))
+                AND name = PARSENAME(@column, 1);
+            """, connection, null, SqlCommandColumnEncryptionSetting.Disabled);
+        await using var _ = command.ConfigureAwait(false);
+        command.Parameters.AddWithValue("@column", column);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) switch
+        {
+            null => "The column does not exist, or the user cannot see it.",
+            DBNull => "The database stores it WITHOUT encryption.",
+            _ => null
+        };
+    }
+
+    [GeneratedRegex(@"^((\[([^\]]|\]\])+\]|[^\[\].]+)\.){1,2}(\[([^\]]|\]\])+\]|[^\[\].]+)\z")]
+    private static partial Regex ColumnName();
 
     /// <summary>
     ///     Returns null when nothing is missing. SQL Server gives these permissions to every user; Azure SQL does not.

@@ -45,4 +45,21 @@ builder.Services.AddDbContextFactory<ShopContext>((services, options) =>
   [The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) shows how.
 - To use the connection directly, e.g. with Dapper, call `context.Database.OpenConnectionAsync()` first.
 
+### Never sending them without encryption
+
+SQL Server says which columns are encrypted. If a migration forgot one, or someone took control of the server, the value
+would travel without encryption. Mark the property to make that fail before the value leaves the application:
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+    => modelBuilder.Entity<Patient>().Property(p => p.Diagnosis).RequireEncryption();
+```
+
+- It does not encrypt the column. Create it with Always Encrypted.
+- Filter with variables: a constant, as in `p.NationalId == "1-2345"`, would travel inside the SQL text, so it is rejected.
+- It covers LINQ queries and `SaveChanges`. It does not cover SQL you write yourself, e.g. with `FromSql`, or contexts
+  connected with the usual `UseSqlServer(connectionString)`.
+
+To limit which vaults can hold the master key, use `options.TrustedKeyVaults` in `AddSecureDbContext`.
+
 [The sample API](https://github.com/Diegoalru/AzureSecureAccess/tree/master/samples/PatientsApi) is a complete example.

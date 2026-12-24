@@ -40,6 +40,21 @@ public class SecureSqlConnectionOptions
     /// </summary>
     public ICredentialProvider? AlwaysEncryptedCredential { get; set; }
 
+    /// <summary>
+    ///     Vaults whose master keys can be used: names in the public Azure cloud, or https addresses. When empty, any vault.
+    /// </summary>
+    /// <remarks>
+    ///     SQL Server says where the master key is. With this list, a compromised server cannot make the application use the
+    ///     key of someone else. It does not limit <see cref="KeyVaultName" /> or <see cref="VaultUri" />.
+    /// </remarks>
+    public IList<string> TrustedKeyVaults { get; } = [];
+
+    /// <summary>
+    ///     Columns that must be encrypted, e.g. <c>Patients.Diagnosis</c> or <c>dbo.Patients.Diagnosis</c>.
+    ///     <c>DiagnoseAsync</c> fails if the database stores one of them without encryption.
+    /// </summary>
+    public IList<string> EncryptedColumns { get; } = [];
+
     internal Uri? ResolveVaultUri()
         => VaultUri ?? (string.IsNullOrWhiteSpace(KeyVaultName) ? null : new Uri($"https://{KeyVaultName}.vault.azure.net/"));
 }

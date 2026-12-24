@@ -26,6 +26,8 @@ public class SecureConnectionBuilder
     private ILoggerFactory? _loggerFactory;
     private bool _enableAlwaysEncrypted;
     private EncryptedConnectionFactory? _connectionFactory;
+    private string[] _trustedKeyVaults = [];
+    private string[] _encryptedColumns = [];
     private readonly object _secretReaderLock = new();
     private ISecretReader? _cachedSecretReader;
 
@@ -47,7 +49,7 @@ public class SecureConnectionBuilder
     public SecureConnectionBuilder WithCredential(ICredentialProvider provider)
     {
         _credential = provider.GetCredential();
-        _connectionFactory = new EncryptedConnectionFactory(KeyStoreProviderFactory(_credential));
+        _connectionFactory = new EncryptedConnectionFactory(CreateKeyStoreProvider());
         ResetCachedSecretReader();
         return this;
     }
@@ -101,6 +103,41 @@ public class SecureConnectionBuilder
     public SecureConnectionBuilder WithAlwaysEncrypted()
     {
         _enableAlwaysEncrypted = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Only uses master keys of these vaults. Without calling it, any vault is accepted.
+    /// </summary>
+    /// <remarks>
+    ///     SQL Server says where the master key is. With this list, a compromised server cannot make the application use the
+    ///     key of someone else. It does not limit where the connection string is read from.
+    /// </remarks>
+    /// <param name="keyVaults">Names in the public Azure cloud, or https addresses.</param>
+    public SecureConnectionBuilder WithTrustedKeyVaults(params string[] keyVaults)
+    {
+        ArgumentNullException.ThrowIfNull(keyVaults);
+        if (keyVaults.Length == 0 || !keyVaults.All(TrustedKeyStoreProvider.IsValidVault))
+            throw new ArgumentException("Give at least one name of a vault, or its https address.", nameof(keyVaults));
+
+        _trustedKeyVaults = [.. keyVaults];
+        if (_credential is not null)
+            _connectionFactory = new EncryptedConnectionFactory(CreateKeyStoreProvider());
+        return this;
+    }
+
+    /// <summary>
+    ///     Says which columns must be encrypted, so <see cref="DiagnoseAsync" /> fails if the database stores one of them
+    ///     without encryption.
+    /// </summary>
+    /// <param name="columns">Names like <c>Patients.Diagnosis</c> or <c>dbo.Patients.Diagnosis</c>.</param>
+    public SecureConnectionBuilder WithEncryptedColumns(params string[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        if (!columns.All(ColumnKeys.IsValidColumn))
+            throw new ArgumentException("Columns must have names like 'Table.Column' or 'schema.Table.Column'.", nameof(columns));
+
+        _encryptedColumns = [.. columns];
         return this;
     }
 
@@ -205,8 +242,11 @@ public class SecureConnectionBuilder
     public Task<SqlConnectionDiagnosis> DiagnoseAsync(CancellationToken cancellationToken = default)
     {
         EnsureConfigured(CreateLogger());
-        return SqlConnectionDiagnosis.RunAsync(OpenAsync, () => KeyStoreProviderFactory(_credential!), cancellationToken);
+        return SqlConnectionDiagnosis.RunAsync(OpenAsync, CreateKeyStoreProvider, _encryptedColumns, cancellationToken);
     }
+
+    private SqlColumnEncryptionKeyStoreProvider CreateKeyStoreProvider()
+        => TrustedKeyStoreProvider.Wrap(KeyStoreProviderFactory(_credential!), _trustedKeyVaults);
 
     private ILogger<SecureConnectionBuilder> CreateLogger()
         => _loggerFactory?.CreateLogger<SecureConnectionBuilder>() ?? NullLogger<SecureConnectionBuilder>.Instance;

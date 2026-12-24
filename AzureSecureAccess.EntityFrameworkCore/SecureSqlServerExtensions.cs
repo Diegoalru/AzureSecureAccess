@@ -2,6 +2,7 @@ using AzureSecureAccess.DependencyInjection;
 using AzureSecureAccess.EntityFrameworkCore;
 using AzureSecureAccess.SqlServer;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -61,6 +62,30 @@ public static class SecureSqlServerExtensions
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(connections);
+        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SecureAccessOptionsExtension());
         return options.UseSqlServer(sqlServerOptions).AddInterceptors(new SecureConnectionInterceptor(connections));
+    }
+
+    /// <summary>
+    ///     Never sends the values of this property to SQL Server without encryption, even if the server says that the
+    ///     column is not encrypted.
+    /// </summary>
+    /// <remarks>
+    ///     It does not encrypt the column: create it with Always Encrypted. If it is not, saving or filtering by it fails
+    ///     before sending the value. So does comparing it with a constant, which would travel inside the SQL text. Only for
+    ///     contexts registered with <see cref="AddSecureDbContext{TContext}" /> or connected with an
+    ///     <see cref="ISecureSqlConnectionFactory" />. Queries you write in SQL, e.g. with <c>FromSql</c>, are not covered.
+    /// </remarks>
+    public static PropertyBuilder<TProperty> RequireEncryption<TProperty>(this PropertyBuilder<TProperty> property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return property.HasAnnotation(ForcedEncryptionConvention.Annotation, true);
+    }
+
+    /// <inheritdoc cref="RequireEncryption{TProperty}(PropertyBuilder{TProperty})" />
+    public static ComplexTypePropertyBuilder<TProperty> RequireEncryption<TProperty>(this ComplexTypePropertyBuilder<TProperty> property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return property.HasAnnotation(ForcedEncryptionConvention.Annotation, true);
     }
 }

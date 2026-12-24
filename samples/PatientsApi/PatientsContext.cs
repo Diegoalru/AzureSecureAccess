@@ -4,6 +4,13 @@ using Microsoft.EntityFrameworkCore;
 internal sealed class PatientsContext(DbContextOptions<PatientsContext> options) : DbContext(options)
 {
     public DbSet<Patient> Patients => Set<Patient>();
+
+    // If a column is not encrypted in the database, these values are never sent.
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Patient>().Property(p => p.NationalId).RequireEncryption();
+        modelBuilder.Entity<Patient>().Property(p => p.Diagnosis).RequireEncryption();
+    }
 }
 
 internal sealed class Patient

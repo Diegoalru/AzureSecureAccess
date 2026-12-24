@@ -43,5 +43,5 @@ internal sealed class SecureSqlConnectionFactory : ISecureSqlConnectionFactory
     }
 
     public Task<SqlConnectionDiagnosis> DiagnoseAsync(CancellationToken cancellationToken = default)
-        => SqlConnectionDiagnosis.RunAsync(OpenAsync, _createKeyStore, cancellationToken);
+        => SqlConnectionDiagnosis.RunAsync(OpenAsync, _createKeyStore, _options.EncryptedColumns, cancellationToken);
 }

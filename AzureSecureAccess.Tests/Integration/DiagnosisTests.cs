@@ -28,7 +28,7 @@ public class DiagnosisTests(SqlServerTestcontainerFixture fixture) : IClassFixtu
         var diagnosis = await DiagnoseAsync(_vault, useBuilder);
 
         Assert.True(diagnosis.Succeeded, diagnosis.ToString());
-        Assert.Equal(4, diagnosis.Checks.Count);
+        Assert.Equal(5, diagnosis.Checks.Count);
     }
 
     [Fact]
@@ -81,6 +81,79 @@ public class DiagnosisTests(SqlServerTestcontainerFixture fixture) : IClassFixtu
         var failed = Assert.Single((await DiagnoseAsync(_vault, enable: false)).Checks, check => !check.Succeeded);
 
         Assert.Contains("It is off", failed.Problem);
+    }
+
+    [Fact]
+    public async Task UnsafeSettings_AreWarningsThatDoNotFail()
+    {
+        await CreateDatabaseAsync();
+
+        var diagnosis = await DiagnoseAsync(_vault);
+
+        var warning = Assert.Single(diagnosis.Checks, check => check.Warning is not null).Warning;
+        Assert.Contains("TrustServerCertificate", warning);
+        Assert.DoesNotContain("Persist Security Info", warning);
+        Assert.Contains("WARNING The connection settings", diagnosis.ToString());
+        Assert.True(diagnosis.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("Demo.SecretValue", null)]
+    [InlineData("dbo.Demo.SecretValue", null)]
+    [InlineData("[dbo].[Demo].[SecretValue]", null)]
+    [InlineData("[odd.name].[Plain ]]Value]", "WITHOUT encryption")]
+    [InlineData("Demo.Id", "WITHOUT encryption")]
+    [InlineData("Demo.Missing", "does not exist")]
+    [InlineData("other.Demo.SecretValue", "does not exist")]
+    public async Task EncryptedColumns_AreCheckedInTheDatabase(string column, string? problem)
+    {
+        await CreateDatabaseAsync();
+        await ExecuteAsync("CREATE TABLE [odd.name] ([Plain ]]Value] INT);");
+
+        var diagnosis = await CreateBuilder(_vault, Password, enable: true).WithEncryptedColumns(column).DiagnoseAsync();
+
+        var check = Assert.Single(diagnosis.Checks, check => check.Name.Contains(column));
+        if (problem is null)
+            Assert.Null(check.Problem);
+        else
+            Assert.Contains(problem, check.Problem);
+    }
+
+    [Theory]
+    [InlineData("vault", true)]
+    [InlineData("other", false)]
+    public async Task TrustedKeyVaults_DecideWhichKeysAreUsed(string trusted, bool works)
+    {
+        await CreateDatabaseAsync();
+        await using (var admin = new SqlConnection(fixture.Container.GetConnectionString()))
+        {
+            await admin.OpenAsync();
+            await admin.ChangeDatabaseAsync(_name);
+            await EncryptedTable.ExecuteAsync(admin, $"ALTER ROLE db_datawriter ADD MEMBER [{_name}];");
+        }
+        await using var services = new ServiceCollection()
+            .AddSingleton<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>(_ => _vault)
+            .AddSecureSqlConnection(o =>
+            {
+                o.ConnectionString = CreateConnectionString(Password);
+                o.TrustedKeyVaults.Add(trusted);
+                o.EncryptedColumns.Add("Demo.SecretValue");
+            })
+            .BuildServiceProvider();
+        var connections = services.GetRequiredService<ISecureSqlConnectionFactory>();
+
+        var diagnosis = await connections.DiagnoseAsync();
+        Assert.Equal(works, diagnosis.Succeeded);
+        await using var connection = await connections.OpenAsync();
+        if (works)
+        {
+            await EncryptedTable.AssertRoundtripAsync(connection);
+            return;
+        }
+
+        Assert.Contains("not in a trusted Key Vault", diagnosis.ToString());
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => EncryptedTable.AssertRoundtripAsync(connection));
+        Assert.Contains("not in a trusted Key Vault", error.ToString());
     }
 
     [Fact]
