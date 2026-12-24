@@ -25,5 +25,14 @@ public class AzureSecureAccessOptions
     /// </summary>
     public TimeSpan SecretCacheDuration { get; set; } = TimeSpan.FromMinutes(45);
 
+    /// <summary>
+    ///     How much longer an expired secret can be used while Key Vault does not answer. Zero by default: never.
+    /// </summary>
+    /// <remarks>
+    ///     It keeps the application working during an outage, but a rotated secret may be used for this much longer. It does
+    ///     not apply when Key Vault answers that access was denied or that the secret does not exist.
+    /// </remarks>
+    public TimeSpan SecretCacheOutageDuration { get; set; }
+
     internal Uri ResolveVaultUri() => VaultUri ?? new Uri($"https://{KeyVaultName}.vault.azure.net/");
 }

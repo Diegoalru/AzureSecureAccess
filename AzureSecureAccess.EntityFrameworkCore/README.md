@@ -15,6 +15,8 @@ builder.Services.AddSecureDbContext<ShopContext>(options => options.ConnectionSt
 The context is then used as any other. Each time it opens the connection, it takes the connection string from the cache,
 and reads it again if the password was rotated.
 
+To sign in and connect while the application starts, instead of in the first request, set `options.WarmUpOnStart = true`.
+
 If something fails, ask what is missing:
 
 ```csharp

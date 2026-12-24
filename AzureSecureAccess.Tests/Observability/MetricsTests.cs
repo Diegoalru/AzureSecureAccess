@@ -25,7 +25,7 @@ public class MetricsTests
         await cache.GetSecretValueAsync("private-name");
 
         Assert.Equal(
-            ["secret_cache.reads result=miss", "key_vault.duration kind=secret operation=read", "secret_cache.reads result=hit"],
+            ["key_vault.duration kind=secret operation=read", "secret_cache.reads result=miss", "secret_cache.reads result=hit"],
             metrics.Entries);
     }
 

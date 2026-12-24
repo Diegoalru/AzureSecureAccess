@@ -37,6 +37,9 @@ public static class AzureSecureAccessServiceCollectionExtensions
             .Validate(o => o.VaultUri is null || (o.VaultUri.IsAbsoluteUri && o.VaultUri.Scheme == Uri.UriSchemeHttps),
                 "VaultUri must be an absolute https address.")
             .Validate(o => o.SecretCacheDuration > TimeSpan.Zero, "SecretCacheDuration must be greater than zero.")
+            .Validate(o => o.SecretCacheOutageDuration >= TimeSpan.Zero, "SecretCacheOutageDuration cannot be negative.")
+            .Validate(o => o.SecretCacheOutageDuration == TimeSpan.Zero || o.EnableSecretCaching,
+                "SecretCacheOutageDuration needs EnableSecretCaching.")
             .ValidateOnStart();
 
         services.TryAddSingleton<ICredentialProvider, DefaultCredentialProvider>();
@@ -53,6 +56,9 @@ public static class AzureSecureAccessServiceCollectionExtensions
             var provider = sp.GetRequiredService<KeyVaultSecretProvider>();
             return options.EnableSecretCaching
                 ? new CachedSecretProvider(provider, options.SecretCacheDuration, GetLogger<CachedSecretProvider>(sp))
+                {
+                    OutageDuration = options.SecretCacheOutageDuration
+                }
                 : provider;
         });
 

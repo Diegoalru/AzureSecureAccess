@@ -142,6 +142,18 @@ Set it with `CachedSecretProvider`, `WithCaching(duration)` or `options.SecretCa
 
 If a service rejects a cached secret, e.g. a rotated API key, call `cachedProvider.Remove("ApiKey")` and read it again.
 
+**When Key Vault does not answer.** Once the cache expires, the application cannot connect until Key Vault is back. To keep using the last value for a limited time:
+
+```csharp
+options.SecretCacheOutageDuration = TimeSpan.FromHours(4); // In the builder: WithCaching(TimeSpan.FromMinutes(45), TimeSpan.FromHours(4))
+```
+
+- It is off by default, because a secret you replace during the outage may be used for that much longer. The value also stays in memory for that time.
+- It only covers failures that may be gone later, such as no network or a 503. If Key Vault says that access was denied or that the secret does not exist, the value is forgotten. If Azure rejects the sign-in, it is not used.
+- The application waits up to 10 seconds, writes a warning, uses the last value and tries again every 30 seconds.
+- It covers secrets, such as the connection string. Encryption keys have their own cache, in SqlClient's Key Vault provider, which this does not extend.
+- It needs a value read before the outage: an application that starts during one has nothing to use.
+
 You can pass your own `IMemoryCache` and share it between providers: entries are kept separate per vault.
 
 ### 3. Working with Certificates
@@ -319,6 +331,7 @@ public class PeopleRepository([FromKeyedServices("people")] ISecureSqlConnection
 
 - `AddSecureSqlConnection` turns on Always Encrypted. Set `EnableAlwaysEncrypted = false` to let the connection string decide.
 - **Password rotation**: if SQL Server rejects a cached login, `OpenAsync` reads the secret again and, if it changed, tries once more. It reads it at most every 30 seconds. The builder's `OpenAsync` does the same. `CreateAsync` returns a closed connection, so it cannot do this.
+- **Slow first request**: signing in to Azure can take seconds. With `WarmUpOnStart = true`, it is done while the application starts, together with opening a connection and reading the encryption keys. The application waits up to 30 seconds and starts anyway; if something failed, it is in the log.
 - `ConnectionStringSecretName` is read from the vault set in `AddAzureSecureAccess`, or from its own with `options.KeyVaultName` or `options.VaultUri`. Both use the registered `ICredentialProvider`.
 - `ISecretReader` caches secrets (disable it with `EnableSecretCaching = false`); `ISecretManager` always goes to Key Vault.
 - Writing through `ISecretManager` does not refresh a value already cached by `ISecretReader`.
@@ -367,7 +380,7 @@ They cover what SqlClient and the Azure SDK do not measure. With OpenTelemetry, 
 
 | Metric | Type | Tags |
 |--------|------|------|
-| `azure_secure_access.secret_cache.reads` | Counter | `result`: `hit` or `miss` |
+| `azure_secure_access.secret_cache.reads` | Counter | `result`: `hit`, `miss`, or `stale` when Key Vault did not answer |
 | `azure_secure_access.key_vault.duration` | Histogram, seconds | `kind`: `secret` or `certificate`; `operation`; `error.type` if it failed |
 | `azure_secure_access.sql.login_retries` | Counter | `result`: `success` or `failure` |
 

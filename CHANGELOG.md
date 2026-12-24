@@ -2,6 +2,15 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.6.0
+
+Compatible with 2.5.0: no code changes are needed to upgrade. Everything new is off by default.
+
+### Added
+- `SecretCacheOutageDuration`, or `WithCaching(cacheDuration, outageDuration)` in the builder: keeps using an expired secret for a limited time while Key Vault does not answer. Never when Key Vault says that access was denied or that the secret does not exist.
+- `WarmUpOnStart`, in `AddSecureSqlConnection` and `AddSecureDbContext`: signs in, opens a connection and reads the encryption keys while the application starts, so the first request does not wait.
+- The `azure_secure_access.secret_cache.reads` metric has a new result, `stale`, for values used during an outage.
+
 ## 2.5.0
 
 Compatible with 2.4.0: no code changes are needed to upgrade.

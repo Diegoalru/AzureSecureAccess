@@ -6,6 +6,7 @@ using AzureSecureAccess.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlClient.AlwaysEncrypted.AzureKeyVaultProvider;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -69,6 +70,8 @@ public static class SecureSqlConnectionServiceCollectionExtensions
         services.TryAddSingleton<ICredentialProvider, DefaultCredentialProvider>();
         services.TryAddSingleton<SharedCredential>();
         services.TryAddSingleton(sp => new VaultSecretReaders(vaultUri => CreateSecretReader(sp, vaultUri)));
+        services.AddSingleton(new SecureSqlRegistration(name));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, SecureSqlWarmUpService>());
         // Replaceable in tests.
         services.TryAddSingleton<Func<TokenCredential, SqlColumnEncryptionKeyStoreProvider>>(
             _ => credential => new SqlColumnEncryptionAzureKeyVaultProvider(credential));
@@ -99,6 +102,9 @@ public static class SecureSqlConnectionServiceCollectionExtensions
             services.GetService<ILogger<KeyVaultSecretProvider>>());
         return options.EnableSecretCaching
             ? new CachedSecretProvider(provider, options.SecretCacheDuration, services.GetService<ILogger<CachedSecretProvider>>())
+            {
+                OutageDuration = options.SecretCacheOutageDuration
+            }
             : provider;
     }
 }

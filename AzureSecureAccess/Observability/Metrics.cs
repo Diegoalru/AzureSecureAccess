@@ -14,7 +14,7 @@ internal static class Metrics
     private static readonly Meter Meter = new(MeterName);
 
     private static readonly Counter<long> CacheReads = Meter.CreateCounter<long>(
-        "azure_secure_access.secret_cache.reads", "{read}", "Secrets asked to the cache, by result: hit or miss.");
+        "azure_secure_access.secret_cache.reads", "{read}", "Secrets asked to the cache, by result: hit, miss, or stale when Key Vault did not answer.");
 
     private static readonly Counter<long> LoginRetries = Meter.CreateCounter<long>(
         "azure_secure_access.sql.login_retries", "{retry}",
@@ -27,8 +27,8 @@ internal static class Metrics
             HistogramBucketBoundaries = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]
         });
 
-    internal static void RecordCacheRead(bool isHit)
-        => CacheReads.Add(1, new KeyValuePair<string, object?>("result", isHit ? "hit" : "miss"));
+    internal static void RecordCacheRead(string result)
+        => CacheReads.Add(1, new KeyValuePair<string, object?>("result", result));
 
     internal static void RecordLoginRetry(bool succeeded)
         => LoginRetries.Add(1, new KeyValuePair<string, object?>("result", succeeded ? "success" : "failure"));

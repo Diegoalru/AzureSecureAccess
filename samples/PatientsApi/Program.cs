@@ -19,7 +19,11 @@ else
 }
 
 // Reads Database:ConnectionString, or Database:KeyVaultName and Database:ConnectionStringSecretName.
-builder.Services.AddSecureDbContext<PatientsContext>(options => builder.Configuration.GetSection("Database").Bind(options));
+builder.Services.AddSecureDbContext<PatientsContext>(options =>
+{
+    builder.Configuration.GetSection("Database").Bind(options);
+    options.WarmUpOnStart = true; // The first request does not wait for the sign-in to Azure.
+});
 builder.Services.AddHealthChecks().AddSecureDbContextCheck<PatientsContext>();
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();

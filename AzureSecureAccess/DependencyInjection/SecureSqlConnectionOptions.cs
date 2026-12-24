@@ -55,6 +55,16 @@ public class SecureSqlConnectionOptions
     /// </summary>
     public IList<string> EncryptedColumns { get; } = [];
 
+    /// <summary>
+    ///     Whether to sign in to Azure, open a connection and read the encryption keys while the application starts, so the
+    ///     first request does not wait for it. Disabled by default.
+    /// </summary>
+    /// <remarks>
+    ///     Needs a host, e.g. ASP.NET Core. The application waits up to 30 seconds and then starts anyway: if something
+    ///     failed, it goes to the log.
+    /// </remarks>
+    public bool WarmUpOnStart { get; set; }
+
     internal Uri? ResolveVaultUri()
         => VaultUri ?? (string.IsNullOrWhiteSpace(KeyVaultName) ? null : new Uri($"https://{KeyVaultName}.vault.azure.net/"));
 }

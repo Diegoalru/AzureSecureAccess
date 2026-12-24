@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using AzureSecureAccess.Exceptions;
 using AzureSecureAccess.Observability;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -13,10 +14,13 @@ namespace AzureSecureAccess.Secrets;
 public class CachedSecretProvider : ISecretReader, IDisposable
 {
     private static readonly TimeSpan MinRefreshInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxRetention = TimeSpan.FromDays(365);
+    private static readonly TimeSpan OutageWait = TimeSpan.FromSeconds(10);
 
     private readonly IMemoryCache _cache;
     private readonly bool _ownsCache;
     private readonly TimeSpan _cacheDuration;
+    private readonly TimeSpan _outageDuration;
     private readonly ISecretReader _inner;
     private readonly object _source;
     private readonly ILogger<CachedSecretProvider> _logger;
@@ -66,6 +70,23 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     }
 
     /// <summary>
+    ///     How much longer an expired value can be used while Key Vault does not answer. Zero by default: never.
+    /// </summary>
+    /// <remarks>
+    ///     Only for failures that may be gone later, e.g. no network or a 503. If Key Vault says that the secret does not
+    ///     exist or access was denied, the value is forgotten. Meanwhile, Key Vault is tried again every 30 seconds.
+    /// </remarks>
+    public TimeSpan OutageDuration
+    {
+        get => _outageDuration;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            _outageDuration = value;
+        }
+    }
+
+    /// <summary>
     ///     Replaceable in tests.
     /// </summary>
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
@@ -104,36 +125,51 @@ public class CachedSecretProvider : ISecretReader, IDisposable
 
         if (TryGetCached(cacheKey, rejectedValue, out var cachedValue))
         {
-            Metrics.RecordCacheRead(isHit: true);
             _logger.LogDebug("Cache HIT for secret '{SecretName}' (version: {SecretVersion}).", secretName, versionLabel);
             return cachedValue;
         }
 
         var secretLock = _locks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
         await secretLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string? result = "miss";
         try
         {
             if (TryGetCached(cacheKey, rejectedValue, out cachedValue))
             {
-                Metrics.RecordCacheRead(isHit: true);
+                result = null;
                 return cachedValue;
             }
 
-            Metrics.RecordCacheRead(isHit: false);
             _logger.LogInformation("Cache MISS for secret '{SecretName}' (version: {SecretVersion}). Reading it from the source.",
                 secretName, versionLabel);
 
-            var value = secretVersion is null
-                ? await _inner.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false)
-                : await _inner.GetSecretVersionValueAsync(secretName, secretVersion, cancellationToken).ConfigureAwait(false);
-            if (value == null)
+            var expired = FindExpired(cacheKey, rejectedValue);
+            // With a value to fall back on, waiting for every retry of an unreachable vault makes no sense.
+            using var limit = expired is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit?.CancelAfter(OutageWait);
+
+            string value;
+            try
             {
-                throw new InvalidOperationException(secretVersion is null
-                    ? $"Secret '{secretName}' returned null."
-                    : $"Secret '{secretName}' version '{secretVersion}' returned null.");
+                value = await FetchAsync(secretName, secretVersion, limit?.Token ?? cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (expired is not null && !cancellationToken.IsCancellationRequested
+                                       && (limit!.IsCancellationRequested || ex is KeyVaultException { IsFatal: false }))
+            {
+                expired.RetryAt = Clock.GetUtcNow() + MinRefreshInterval;
+                result = "stale";
+                _logger.LogWarning(ex, "Key Vault is not answering. Using the expired value of secret '{SecretName}' " +
+                    "(version: {SecretVersion}), read at {ReadAt:u}.", secretName, versionLabel, expired.ReadAt);
+                return expired.Value;
+            }
+            catch (Exception ex) when (expired is not null && ex is (KeyVaultAccessDeniedException or KeyVaultSecretNotFoundException))
+            {
+                // Key Vault did answer: the value must not come back in a later outage.
+                _cache.Remove(cacheKey);
+                throw;
             }
 
-            _cache.Set(cacheKey, new CacheEntry(value, Clock.GetTimestamp()), _cacheDuration);
+            _cache.Set(cacheKey, new CacheEntry(value, Clock.GetTimestamp(), Clock.GetUtcNow(), _cacheDuration), GetRetention());
             _logger.LogDebug("Cached secret '{SecretName}' (version: {SecretVersion}) for {Duration}.",
                 secretName, versionLabel, _cacheDuration);
 
@@ -142,20 +178,53 @@ public class CachedSecretProvider : ISecretReader, IDisposable
         finally
         {
             secretLock.Release();
+            if (result is not null)
+                Metrics.RecordCacheRead(result);
         }
     }
+
+    private async Task<string> FetchAsync(string secretName, string? secretVersion, CancellationToken cancellationToken)
+        => secretVersion is null
+            ? await _inner.GetSecretValueAsync(secretName, cancellationToken).ConfigureAwait(false)
+              ?? throw new InvalidOperationException($"Secret '{secretName}' returned null.")
+            : await _inner.GetSecretVersionValueAsync(secretName, secretVersion, cancellationToken).ConfigureAwait(false)
+              ?? throw new InvalidOperationException($"Secret '{secretName}' version '{secretVersion}' returned null.");
 
     private bool TryGetCached(CacheKey key, string? rejectedValue, [NotNullWhen(true)] out string? value)
     {
         value = null;
         if (!_cache.TryGetValue(key, out CacheEntry? entry) || entry is null)
             return false;
-        if (entry.Value == rejectedValue && Clock.GetElapsedTime(entry.ReadAt) >= MinRefreshInterval)
-            return false;
+
+        if (!entry.IsExpired(Clock.GetUtcNow()))
+        {
+            if (entry.Value == rejectedValue && Clock.GetElapsedTime(entry.Timestamp) >= MinRefreshInterval)
+                return false;
+            Metrics.RecordCacheRead("hit");
+        }
+        else
+        {
+            // Key Vault failed a moment ago.
+            if (FindExpired(key, rejectedValue) is null || Clock.GetUtcNow() >= entry.RetryAt)
+                return false;
+            Metrics.RecordCacheRead("stale");
+        }
 
         value = entry.Value;
         return true;
     }
+
+    /// <summary>
+    ///     An expired value that can still be used if Key Vault does not answer.
+    /// </summary>
+    private CacheEntry? FindExpired(CacheKey key, string? rejectedValue)
+        => _cache.TryGetValue(key, out CacheEntry? entry) && entry is not null && entry.Value != rejectedValue
+           && entry.IsExpired(Clock.GetUtcNow()) && Clock.GetUtcNow() - entry.ReadAt - entry.Duration < _outageDuration
+            ? entry
+            : null;
+
+    // The cache cannot keep anything for TimeSpan.MaxValue.
+    private TimeSpan GetRetention() => _cacheDuration + (_outageDuration < MaxRetention ? _outageDuration : MaxRetention);
 
     private static object GetSource(ISecretReader reader) => reader switch
     {
@@ -165,10 +234,25 @@ public class CachedSecretProvider : ISecretReader, IDisposable
     };
 
     // Not a record: its generated ToString would include the secret.
-    private sealed class CacheEntry(string value, long readAt)
+    private sealed class CacheEntry(string value, long timestamp, DateTimeOffset readAt, TimeSpan duration)
     {
+        private long _retryAt;
+
         public string Value { get; } = value;
-        public long ReadAt { get; } = readAt;
+        public long Timestamp { get; } = timestamp;
+        public DateTimeOffset ReadAt { get; } = readAt;
+        public TimeSpan Duration { get; } = duration;
+
+        /// <summary>
+        ///     Until then, an outage is taken for granted. Read and written by several threads.
+        /// </summary>
+        public DateTimeOffset RetryAt
+        {
+            get => new(Interlocked.Read(ref _retryAt), TimeSpan.Zero);
+            set => Interlocked.Exchange(ref _retryAt, value.UtcTicks);
+        }
+
+        public bool IsExpired(DateTimeOffset now) => now - ReadAt >= Duration;
     }
 
     private sealed record CacheKey(object Source, string SecretName, string? SecretVersion);

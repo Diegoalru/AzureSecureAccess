@@ -18,6 +18,7 @@ namespace AzureSecureAccess.SqlServer;
 public class SecureConnectionBuilder
 {
     private TimeSpan? _cacheDuration;
+    private TimeSpan _outageDuration;
     private string? _connectionString;
     private string? _connectionStringSecretName;
     private TokenCredential? _credential;
@@ -151,8 +152,22 @@ public class SecureConnectionBuilder
     /// </remarks>
     public SecureConnectionBuilder WithCaching(TimeSpan? cacheDuration = null)
     {
+        return WithCaching(cacheDuration, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    ///     Same, and while Key Vault does not answer, keeps using an expired connection string for a limited time.
+    /// </summary>
+    /// <param name="cacheDuration">How long the value is used without asking. When null, 45 minutes.</param>
+    /// <param name="outageDuration">
+    ///     How much longer it can be used during an outage. A rotated secret may be used for this much longer.
+    /// </param>
+    public SecureConnectionBuilder WithCaching(TimeSpan? cacheDuration, TimeSpan outageDuration)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(outageDuration, TimeSpan.Zero);
         _enableCaching = true;
         _cacheDuration = cacheDuration;
+        _outageDuration = outageDuration;
         ResetCachedSecretReader();
         return this;
     }
@@ -218,7 +233,7 @@ public class SecureConnectionBuilder
     ///     Builds the connection and opens it.
     /// </summary>
     /// <remarks>
-    ///     With <see cref="WithCaching" />, if SQL Server rejects the login, the connection string is read from Key Vault
+    ///     With <see cref="WithCaching(TimeSpan?)" />, if SQL Server rejects the login, the connection string is read from Key Vault
     ///     again. When it changed, e.g. after rotating the password, the connection is tried once more.
     /// </remarks>
     public async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken = default)
@@ -296,7 +311,10 @@ public class SecureConnectionBuilder
             return _cachedSecretReader ??= new CachedSecretProvider(
                 CreateSecretReader(vaultUri, credential),
                 _cacheDuration,
-                _loggerFactory?.CreateLogger<CachedSecretProvider>() ?? NullLogger<CachedSecretProvider>.Instance);
+                _loggerFactory?.CreateLogger<CachedSecretProvider>() ?? NullLogger<CachedSecretProvider>.Instance)
+            {
+                OutageDuration = _outageDuration
+            };
         }
     }
 
