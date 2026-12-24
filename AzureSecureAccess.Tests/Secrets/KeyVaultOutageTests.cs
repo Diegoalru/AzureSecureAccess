@@ -43,6 +43,35 @@ public class KeyVaultOutageTests
         Assert.Equal(3, _calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InAKnownOutage_OnlyOneCallerWaitsForTheNextTry(bool isStillAnOutage)
+    {
+        using var cache = await CreateAsync(Outage);
+        _clock.Advance(Duration);
+        SetVault(Down);
+        await cache.GetSecretValueAsync("s");
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        var answer = new TaskCompletionSource<string>();
+        _vault.Setup(r => r.GetSecretValueAsync("s", It.IsAny<CancellationToken>())).Returns(answer.Task);
+
+        var waiting = cache.GetSecretValueAsync("s");
+        Assert.Equal("old", await cache.GetSecretValueAsync("s").WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(waiting.IsCompleted);
+
+        var rejected = new KeyVaultAuthenticationException("no token", new AuthenticationFailedException("no token"));
+        answer.SetException(isStillAnOutage ? Down : rejected);
+        if (isStillAnOutage)
+        {
+            Assert.Equal("old", await waiting);
+            return;
+        }
+
+        await Assert.ThrowsAsync<KeyVaultAuthenticationException>(() => waiting);
+        await Assert.ThrowsAsync<KeyVaultAuthenticationException>(() => cache.GetSecretValueAsync("s"));
+    }
+
     [Fact]
     public async Task TheExtraTime_HasAnEnd()
     {

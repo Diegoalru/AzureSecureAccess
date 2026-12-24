@@ -147,6 +147,9 @@ public class CachedSecretProvider : ISecretReader, IDisposable
             // With a value to fall back on, waiting for every retry of an unreachable vault makes no sense.
             using var limit = expired is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit?.CancelAfter(OutageWait);
+            // In a known outage, only this caller waits to see if it is over. The others keep using the value.
+            if (expired is not null && expired.RetryAt != default)
+                expired.RetryAt = Clock.GetUtcNow() + MinRefreshInterval;
 
             string value;
             try
@@ -162,10 +165,13 @@ public class CachedSecretProvider : ISecretReader, IDisposable
                     "(version: {SecretVersion}), read at {ReadAt:u}.", secretName, versionLabel, expired.ReadAt);
                 return expired.Value;
             }
-            catch (Exception ex) when (expired is not null && ex is (KeyVaultAccessDeniedException or KeyVaultSecretNotFoundException))
+            catch (Exception ex) when (expired is not null && !cancellationToken.IsCancellationRequested)
             {
+                // It is not an outage, so nobody else can use the value.
+                expired.RetryAt = default;
                 // Key Vault did answer: the value must not come back in a later outage.
-                _cache.Remove(cacheKey);
+                if (ex is KeyVaultAccessDeniedException or KeyVaultSecretNotFoundException)
+                    _cache.Remove(cacheKey);
                 throw;
             }
 

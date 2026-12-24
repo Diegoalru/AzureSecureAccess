@@ -150,7 +150,7 @@ options.SecretCacheOutageDuration = TimeSpan.FromHours(4); // In the builder: Wi
 
 - It is off by default, because a secret you replace during the outage may be used for that much longer. The value also stays in memory for that time.
 - It only covers failures that may be gone later, such as no network or a 503. If Key Vault says that access was denied or that the secret does not exist, the value is forgotten. If Azure rejects the sign-in, it is not used.
-- The application waits up to 10 seconds, writes a warning, uses the last value and tries again every 30 seconds.
+- The application waits up to 10 seconds, writes a warning and uses the last value. Then it tries again every 30 seconds, when only one caller waits.
 - It covers secrets, such as the connection string. Encryption keys have their own cache, in SqlClient's Key Vault provider, which this does not extend.
 - It needs a value read before the outage: an application that starts during one has nothing to use.
 
