@@ -15,7 +15,8 @@ For an empty table none of this is needed: a migration with `IsEncrypted()` crea
 - Look for what stops working. Encrypted columns do not accept default values, check constraints, `LIKE`, ranges or
   sorting, nor being part of a computed column or a full-text index.
   [Microsoft's list](https://learn.microsoft.com/sql/relational-databases/security/encryption/always-encrypted-database-engine#limitations)
-  is complete. Remove those constraints first.
+  is complete. Remove those constraints first, or the change fails.
+- The encrypted text columns change to a `BIN2` collation, so searches distinguish upper and lower case.
 - Plan a pause. While the data is encrypted, the table does not accept changes.
 - Use a trusted computer, **never the one that runs SQL Server**: the key and the data pass through its memory.
 
@@ -27,25 +28,35 @@ it. **Do not add `IsEncrypted()` or `RequireEncryption()` yet**: they refuse to 
 
 ## 2. Encrypt the data
 
-In PowerShell 7, on the trusted computer:
+On the trusted computer, open **Windows PowerShell 5.1**, which comes with Windows, and install version **22.3.0** of the
+module. In December 2026 the newest one, 22.4.5.1, lacks a file and fails with `System.IO.Pipelines`. In PowerShell 7.7,
+both fail with `MissingMethodException`.
 
 ```powershell
-Install-Module SqlServer -MinimumVersion 22.0.50 -Scope CurrentUser
-Import-Module SqlServer
+Install-Module SqlServer -RequiredVersion 22.3.0 -Scope CurrentUser
+Import-Module SqlServer -RequiredVersion 22.3.0
 
-# Your user needs permission to use the key: see the setup guide.
-Add-SqlAzureAuthenticationContext -Interactive
+# Your user needs permission to use the key: see the setup guide. These tokens last about an hour.
+az login
+$sqlToken = az account get-access-token --resource https://database.windows.net --query accessToken -o tsv
+$vaultToken = az account get-access-token --resource https://vault.azure.net --query accessToken -o tsv
 
-$database = Get-SqlDatabase -ConnectionString "Server=...;Database=...;Authentication=Active Directory Interactive;Encrypt=True"
+$database = Get-SqlDatabase -ServerInstance "my-server.database.windows.net" -Name "my-database" -AccessToken $sqlToken -Encrypt Mandatory
 $columns = @(
     New-SqlColumnEncryptionSettings -ColumnName "dbo.Patients.NationalId" -EncryptionType Deterministic -EncryptionKey ColumnEncryptionKey
     New-SqlColumnEncryptionSettings -ColumnName "dbo.Patients.Diagnosis" -EncryptionType Randomized -EncryptionKey ColumnEncryptionKey
 )
-Set-SqlColumnEncryption -InputObject $database -ColumnEncryptionSettings $columns -LogFileDirectory .
+Set-SqlColumnEncryption -InputObject $database -ColumnEncryptionSettings $columns -LogFileDirectory . `
+    -AccessToken $sqlToken -KeyVaultAccessToken $vaultToken
 ```
 
+Outside Azure SQL, use `Get-SqlDatabase -ConnectionString "..."` and leave out both `-AccessToken`.
+
+Even a small table takes minutes in the smallest sizes of Azure SQL. If it fails, the original table does not change. If you
+interrupt it, a table whose name starts with `tmp_ms_xx_` may remain, with an encrypted copy: delete it. If it stops without saying why, run it again with `-AllowVerboseLogging` and look at the log.
+
 With large tables, `-UseOnlineApproach -MaxDowntimeInSeconds 180` allows changes almost until the end. It takes longer,
-needs a primary key and turns on change tracking in the database.
+needs a primary key and uses change tracking in the database while it works.
 
 ## 3. Check it
 
@@ -56,8 +67,8 @@ JOIN sys.tables t ON t.object_id = c.object_id
 JOIN sys.column_encryption_keys k ON k.column_encryption_key_id = c.column_encryption_key_id;
 ```
 
-Then forget the old query plans. If there are stored procedures, functions, views or triggers that use those columns, run
-the second line for each one:
+Then forget the old query plans. **Without this, queries that worked before fail** with `Operand type clash`. If there are stored
+procedures, functions, views or triggers that use those columns, run the second line for each one:
 
 ```sql
 ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE;
@@ -81,6 +92,11 @@ the migration fails without changing anything. In new or empty databases it crea
 application never sends those values without encryption.
 
 Without Entity Framework Core, use `EncryptedColumns` and `DiagnoseAsync()`.
+
+## Going back
+
+Before reverting that migration, decrypt the data: repeat step 2 with `-EncryptionType Plaintext` and without
+`-EncryptionKey`, and then step 3. The text columns keep the `BIN2` collation.
 
 ## The old data is still somewhere
 
