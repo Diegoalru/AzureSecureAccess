@@ -19,7 +19,7 @@
 
         <!-- Packing fails if this version removes or changes something public in the last published one of the same major. -->
         <EnablePackageValidation Condition="'$(GenerateSBOM)' != 'true'">true</EnablePackageValidation>
-        <PackageValidationBaselineVersion>2.7.1</PackageValidationBaselineVersion>
+        <PackageValidationBaselineVersion>2.7.2</PackageValidationBaselineVersion>
 
         <!-- Ships IntelliSense docs. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
