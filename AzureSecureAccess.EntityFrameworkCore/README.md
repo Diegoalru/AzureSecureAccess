@@ -43,21 +43,45 @@ builder.Services.AddDbContextFactory<ShopContext>((services, options) =>
 
 - Set their exact length, e.g. with `[MaxLength(100)]`: Always Encrypted rejects parameters of another size.
 - Filter only by columns with deterministic encryption, and only for equality.
-- Create the keys and the encrypted columns with SQL, e.g. in a migration.
-  [The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) shows how.
 - To use the connection directly, e.g. with Dapper, call `context.Database.OpenConnectionAsync()` first.
+
+### Creating them with migrations
+
+[Create the keys](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) once per
+database, and say which properties are encrypted:
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    var patient = modelBuilder.Entity<Patient>();
+    patient.Property(p => p.Diagnosis).IsEncrypted();
+    // Only if you search by it: it shows which rows hold the same value.
+    patient.Property(p => p.NationalId).IsEncrypted(ColumnEncryption.Deterministic);
+}
+```
+
+- `dotnet ef migrations add` then creates those columns with Always Encrypted. It includes `RequireEncryption()`, explained
+  below.
+- If the column already exists, the migration creates it again when the table is empty. With data it fails without changing
+  anything, until you
+  [encrypt the data](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/encrypt-existing-data.md).
+- A new required column needs an empty table, because encrypted columns do not accept default values. Otherwise make it
+  optional. For the same reason, `HasData()` does not work with them.
+- The context must be registered with `AddSecureDbContext`, also for `dotnet ef`. With the usual
+  `UseSqlServer(connectionString)`, the migration creates **columns without encryption**.
 
 ### Never sending them without encryption
 
 SQL Server says which columns are encrypted. If a migration forgot one, or someone took control of the server, the value
-would travel without encryption. Mark the property to make that fail before the value leaves the application:
+would travel without encryption. `IsEncrypted()` makes that fail before the value leaves the application. If you create the
+columns with SQL, mark the property instead:
 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)
     => modelBuilder.Entity<Patient>().Property(p => p.Diagnosis).RequireEncryption();
 ```
 
-- It does not encrypt the column. Create it with Always Encrypted.
+- `RequireEncryption()` does not encrypt the column.
 - Filter with variables: a constant, as in `p.NationalId == "1-2345"`, would travel inside the SQL text, so it is rejected.
 - It covers LINQ queries and `SaveChanges`. It does not cover SQL you write yourself, e.g. with `FromSql`, or contexts
   connected with the usual `UseSqlServer(connectionString)`.

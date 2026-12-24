@@ -66,7 +66,7 @@ internal sealed class ForcedEncryptionTypeMapping : RelationalTypeMapping
 
     // Without the value, which is confidential.
     private static InvalidOperationException CreateLiteralException() => new(
-        "A column with RequireEncryption() was compared with a constant, or has one as its default. It would reach SQL Server " +
+        "An encrypted column was compared with a constant, or has one in HasData() or as its default. It would reach SQL Server " +
         "without encryption. Put the value in a variable, so it is sent as an encrypted parameter.");
 
     private static RelationalTypeMappingParameters GetParameters(RelationalTypeMapping mapping) => new(

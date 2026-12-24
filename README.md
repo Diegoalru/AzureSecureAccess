@@ -224,7 +224,7 @@ string sql = AlwaysEncryptedKeys.CreateScript(
     new Uri("https://my-keyvault.vault.azure.net/keys/always-encrypted/<version>"));
 ```
 
-[The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) covers the whole path: the key, the permissions, the table and the first query.
+[The setup guide](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/always-encrypted-setup.md) covers the whole path: the key, the permissions, the table and the first query. [Another one](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/encrypt-existing-data.md) encrypts columns that already hold data.
 
 #### Finding what is missing
 
@@ -260,7 +260,7 @@ builder.Services.AddSecureSqlConnection(options =>
 - In the builder, they are `WithTrustedKeyVaults(...)` and `WithEncryptedColumns(...)`.
 - `TrustedKeyVaults` takes names, or https addresses for other clouds. Without it, any vault is accepted. It does not apply to `AlwaysEncryptedProvider`, which serves connections of other code.
 - `EncryptedColumns` finds mistakes, e.g. a migration that forgot to encrypt. It asks the server, so it does not stop one that lies.
-- To refuse sending a value without encryption, set `ForceColumnEncryption = true` in its `SqlParameter`. With Entity Framework Core, use [`RequireEncryption()`](https://github.com/Diegoalru/AzureSecureAccess/blob/master/AzureSecureAccess.EntityFrameworkCore/README.md#never-sending-them-without-encryption).
+- To refuse sending a value without encryption, set `ForceColumnEncryption = true` in its `SqlParameter`. With Entity Framework Core, use [`RequireEncryption()`](https://github.com/Diegoalru/AzureSecureAccess/blob/master/AzureSecureAccess.EntityFrameworkCore/README.md#never-sending-them-without-encryption), or [`IsEncrypted()`](https://github.com/Diegoalru/AzureSecureAccess/blob/master/AzureSecureAccess.EntityFrameworkCore/README.md#creating-them-with-migrations) so that migrations also create the column encrypted.
 
 #### Rotating the master key
 

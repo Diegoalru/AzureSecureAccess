@@ -67,12 +67,57 @@ public static class SecureSqlServerExtensions
     }
 
     /// <summary>
+    ///     Encrypts the column of this property with Always Encrypted when a migration creates it, and never sends its
+    ///     values without encryption, as <see cref="RequireEncryption{TProperty}(PropertyBuilder{TProperty})" /> does.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The column encryption key must exist before: create it with the script of
+    ///         <see cref="AlwaysEncryptedKeys" />, e.g. in the same migration.
+    ///     </para>
+    ///     <para>
+    ///         If the column already exists, the migration creates it again when the table is empty. With data it fails
+    ///         without changing anything, until the data is encrypted with the tools of SQL Server.
+    ///     </para>
+    ///     <para>
+    ///         Only for contexts registered with <see cref="AddSecureDbContext{TContext}" /> or connected with an
+    ///         <see cref="ISecureSqlConnectionFactory" />: with others, the column is created without encryption.
+    ///     </para>
+    ///     <para>Deterministic text gets the <c>Latin1_General_BIN2</c> collation, unless it already has another BIN2 one.</para>
+    /// </remarks>
+    /// <param name="property">Property to encrypt.</param>
+    /// <param name="type">Use <see cref="ColumnEncryption.Deterministic" /> only if you filter by it.</param>
+    /// <param name="keyName">Name of the column encryption key in the database.</param>
+    public static PropertyBuilder<TProperty> IsEncrypted<TProperty>(this PropertyBuilder<TProperty> property,
+        ColumnEncryption type = ColumnEncryption.Randomized, string keyName = "ColumnEncryptionKey")
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return property.HasAnnotation(ColumnEncryptionClause.Annotation, CreateClause(type, keyName));
+    }
+
+    /// <inheritdoc cref="IsEncrypted{TProperty}(PropertyBuilder{TProperty}, ColumnEncryption, string)" />
+    public static ComplexTypePropertyBuilder<TProperty> IsEncrypted<TProperty>(this ComplexTypePropertyBuilder<TProperty> property,
+        ColumnEncryption type = ColumnEncryption.Randomized, string keyName = "ColumnEncryptionKey")
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return property.HasAnnotation(ColumnEncryptionClause.Annotation, CreateClause(type, keyName));
+    }
+
+    private static string CreateClause(ColumnEncryption type, string keyName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyName);
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type));
+        return new ColumnEncryptionClause(type.ToString().ToUpperInvariant(), keyName).ToString();
+    }
+
+    /// <summary>
     ///     Never sends the values of this property to SQL Server without encryption, even if the server says that the
     ///     column is not encrypted.
     /// </summary>
     /// <remarks>
-    ///     It does not encrypt the column: create it with Always Encrypted. If it is not, saving or filtering by it fails
-    ///     before sending the value. So does comparing it with a constant, which would travel inside the SQL text. Only for
+    ///     It does not encrypt the column: for that, use <c>IsEncrypted</c> or SQL. If it is not, saving or filtering by it
+    ///     fails before sending the value. So does comparing it with a constant, which would travel inside the SQL text. Only for
     ///     contexts registered with <see cref="AddSecureDbContext{TContext}" /> or connected with an
     ///     <see cref="ISecureSqlConnectionFactory" />. Queries you write in SQL, e.g. with <c>FromSql</c>, are not covered.
     /// </remarks>

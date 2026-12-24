@@ -2,6 +2,14 @@
 
 The section of each version becomes its release notes on GitHub.
 
+## 2.7.0
+
+Compatible with 2.6.0: no code changes are needed to upgrade.
+
+### Added
+- `IsEncrypted`, in the Entity Framework Core package: migrations create the column with Always Encrypted, without writing SQL. It includes `RequireEncryption`. With data in the table, the migration fails without changing anything.
+- A guide to [encrypt columns that already hold data](https://github.com/Diegoalru/AzureSecureAccess/blob/master/docs/encrypt-existing-data.md).
+
 ## 2.6.0
 
 Compatible with 2.5.0: no code changes are needed to upgrade. Everything new is off by default.

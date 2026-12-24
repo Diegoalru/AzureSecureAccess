@@ -79,21 +79,19 @@ CREATE TABLE Patients (
   collation.
 - `RANDOMIZED` is safer, but the column cannot be used in filters or joins.
 
-To encrypt columns that already hold data, use the
-[SSMS wizard or PowerShell](https://learn.microsoft.com/sql/relational-databases/security/encryption/configure-column-encryption-using-powershell):
-the data has to travel to the client, be encrypted there and return.
+For columns that already hold data, follow [this other guide](encrypt-existing-data.md).
 
 ### With Entity Framework Core
 
-EF Core does not know about encrypted columns, so write them as SQL in a migration:
+Migrations can create the encrypted columns, with version 2.7.0 or later of `AzureSecureAccess.EntityFrameworkCore`:
 
 ```csharp
-protected override void Up(MigrationBuilder migrationBuilder)
-{
-    migrationBuilder.Sql(File.ReadAllText("keys.sql"));
-    migrationBuilder.Sql("CREATE TABLE Patients (...)");
-}
+modelBuilder.Entity<Patient>().Property(p => p.NationalId).IsEncrypted(ColumnEncryption.Deterministic);
+modelBuilder.Entity<Patient>().Property(p => p.Diagnosis).IsEncrypted();
 ```
+
+Run `keys.sql` before the first migration, or paste its contents at the start of it with `migrationBuilder.Sql(...)`. Each
+environment needs its own keys, so with several ones it is better to run it apart.
 
 ## 5. Use it
 
@@ -143,4 +141,4 @@ keeps working all the time.
 > cannot be read.
 
 This does not change the column encryption key. If that one leaked, create another and encrypt the data again with the
-SSMS wizard or PowerShell.
+[tools of SQL Server](encrypt-existing-data.md).
